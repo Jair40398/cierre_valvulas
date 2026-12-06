@@ -25,7 +25,12 @@ Future<void> main() async {
   } catch (_) {}
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF535B98)),
+      scaffoldBackgroundColor: const Color(0xFFF8F7FC),
+      appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF8F7FC), elevation: 0),
+      useMaterial3: true,
+    ),
     home: const Home(),
   ));
 }
@@ -115,6 +120,13 @@ class _HomeState extends State<Home> {
       ..sort((a, b) => a.t.compareTo(b.t));
   }
 
+  Rec? get ultimoDelPunto {
+    final registros = hoy.where((r) => r.punto == punto).toList();
+    return registros.isEmpty ? null : registros.last;
+  }
+
+  bool get cierrePendiente => ultimoDelPunto?.inicio == true;
+
   Future<void> cargar() async {
     final sp = await SharedPreferences.getInstance();
     final s = sp.getString('recs');
@@ -154,76 +166,289 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final lista = hoy;
     final rep = reporte(lista);
+    final ultimo = ultimoDelPunto;
+    final scheme = Theme.of(context).colorScheme;
+    final estado = cierrePendiente
+        ? 'Cierre pendiente'
+        : ultimo == null
+            ? 'Sin iniciar'
+            : 'Cerrada';
+    final detalleEstado = cierrePendiente
+        ? 'Inicio registrado a ${hm(ultimo.t)}:${two(ultimo.t.second)}. Toma la foto cuando la válvula quede cerrada.'
+        : ultimo == null
+            ? 'Registra una foto del punto $punto con fuga para comenzar.'
+            : 'Último cierre a ${hm(ultimo.t)}:${two(ultimo.t.second)}. Puedes iniciar otra revisión.';
+
     return Scaffold(
       appBar: AppBar(title: const Text('Cierre de válvulas')),
-      body: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(children: [
-          Wrap(spacing: 8, children: [
-            for (final p in puntos)
-              ChoiceChip(label: Text(p), selected: punto == p, onSelected: (_) => setState(() => punto = p))
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
             Expanded(
-                child: FilledButton.icon(
-                    onPressed: busy ? null : () => tomar(true),
-                    icon: const Icon(Icons.water_drop),
-                    label: const Text('INICIO con fuga'))),
-            const SizedBox(width: 8),
-            Expanded(
-                child: FilledButton.tonalIcon(
-                    onPressed: busy ? null : () => tomar(false),
-                    icon: const Icon(Icons.check_circle),
-                    label: const Text('FINAL cerrado'))),
-          ]),
-          if (busy) const LinearProgressIndicator(),
-          Expanded(
-            child: ListView(children: [
-              for (final r in lista)
-                ListTile(
-                  dense: true,
-                  leading: Icon(r.inicio ? Icons.water_drop : Icons.check_circle),
-                  title: Text('${r.punto} · ${r.inicio ? 'INICIO' : 'FINAL'}'),
-                  subtitle: Text('${hm(r.t)}:${two(r.t.second)}'),
-                  trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () async {
-                        setState(() => recs.remove(r));
-                        await guardar();
-                      }),
-                )
-            ]),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                children: [
+                  Text(
+                    'Punto de inspección',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Selecciona la válvula que vas a revisar.',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final p in puntos)
+                        ChoiceChip(
+                          label: Text(p),
+                          selected: punto == p,
+                          onSelected: (_) => setState(() => punto = p),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    color: scheme.surfaceContainerLow,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            cierrePendiente
+                                ? Icons.pending_actions
+                                : ultimo == null
+                                    ? Icons.camera_alt_outlined
+                                    : Icons.check_circle_outline,
+                            color: cierrePendiente ? scheme.primary : scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$punto · $estado',
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(detalleEstado, style: Theme.of(context).textTheme.bodySmall),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Registrar foto',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Primero documenta la fuga; luego registra el cierre.',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _botonAccion(
+                          icon: Icons.water_drop_outlined,
+                          titulo: 'Registrar inicio',
+                          ayuda: 'Foto con fuga',
+                          principal: !cierrePendiente,
+                          enabled: !busy && !cierrePendiente,
+                          onPressed: () => tomar(true),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _botonAccion(
+                          icon: Icons.check_circle_outline,
+                          titulo: 'Registrar cierre',
+                          ayuda: 'Foto ya cerrada',
+                          principal: cierrePendiente,
+                          enabled: !busy && cierrePendiente,
+                          onPressed: () => tomar(false),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (busy) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 4),
+                    Text('Guardando foto…', style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Registros de hoy',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      Text(
+                        '${lista.length}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelLarge
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (lista.isEmpty)
+                    Card(
+                      margin: EdgeInsets.zero,
+                      color: scheme.surfaceContainerLow,
+                      child: const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Todavía no hay fotos. Los registros aparecerán aquí.'),
+                      ),
+                    )
+                  else
+                    for (final r in lista.reversed)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        color: r.punto == punto ? scheme.surfaceContainerLow : scheme.surface,
+                        child: ListTile(
+                          leading: Icon(
+                            r.inicio ? Icons.water_drop_outlined : Icons.check_circle_outline,
+                            color: r.inicio ? scheme.primary : scheme.tertiary,
+                          ),
+                          title: Text('${r.inicio ? 'Inicio' : 'Cierre'} · ${r.punto}'),
+                          subtitle: Text('${hm(r.t)}:${two(r.t.second)}'),
+                          trailing: IconButton(
+                            tooltip: 'Eliminar registro',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () async {
+                              setState(() => recs.remove(r));
+                              await guardar();
+                            },
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            _pieReporte(context, lista, rep),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _botonAccion({
+    required IconData icon,
+    required String titulo,
+    required String ayuda,
+    required bool principal,
+    required bool enabled,
+    required VoidCallback onPressed,
+  }) {
+    final contenido = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon),
+        const SizedBox(height: 4),
+        Text(titulo, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(ayuda, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelSmall),
+      ],
+    );
+    final style = ButtonStyle(
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      ),
+      minimumSize: const WidgetStatePropertyAll(Size(0, 82)),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+    );
+
+    if (principal) {
+      return FilledButton(onPressed: enabled ? onPressed : null, style: style, child: contenido);
+    }
+    return OutlinedButton(onPressed: enabled ? onPressed : null, style: style, child: contenido);
+  }
+
+  Widget _pieReporte(BuildContext context, List<Rec> lista, String rep) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Reporte de hoy', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(maxHeight: 94),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                rep.isEmpty ? 'El resumen aparecerá aquí después de registrar una foto.' : rep,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           ),
-          Card(
-              child: Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(maxHeight: 170),
-                  padding: const EdgeInsets.all(10),
-                  child: SingleChildScrollView(
-                      child: SelectableText(rep.isEmpty ? 'Sin fotos hoy' : rep)))),
-          Row(children: [
-            Expanded(
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
                 child: OutlinedButton.icon(
-                    onPressed: rep.isEmpty
-                        ? null
-                        : () {
-                            Clipboard.setData(ClipboardData(text: rep));
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(const SnackBar(content: Text('Reporte copiado')));
-                          },
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Copiar'))),
-            const SizedBox(width: 8),
-            Expanded(
+                  onPressed: rep.isEmpty
+                      ? null
+                      : () {
+                          Clipboard.setData(ClipboardData(text: rep));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Reporte copiado')),
+                          );
+                        },
+                  icon: const Icon(Icons.copy_outlined),
+                  label: const Text('Copiar reporte'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
                 child: FilledButton.icon(
-                    onPressed: lista.isEmpty
-                        ? null
-                        : () => Share.shareXFiles(lista.map((r) => XFile(r.path)).toList(), text: rep),
-                    icon: const Icon(Icons.share),
-                    label: const Text('WhatsApp'))),
-          ]),
-        ]),
+                  onPressed: lista.isEmpty
+                      ? null
+                      : () => Share.shareXFiles(
+                            lista.map((r) => XFile(r.path)).toList(),
+                            text: rep,
+                          ),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartir'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
