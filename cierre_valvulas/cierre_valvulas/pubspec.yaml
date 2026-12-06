@@ -1,0 +1,17 @@
+name: cierre_valvulas
+description: Reporte de cierre de valvulas Petramas
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  camera: ^0.11.1
+  gal: ^2.3.1
+  image: ^4.5.4
+  path_provider: ^2.1.5
+  share_plus: ^10.1.4
+  shared_preferences: ^2.3.4
+flutter:
+  uses-material-design: true
