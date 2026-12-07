@@ -129,6 +129,53 @@ class Grupo {
   Grupo(this.punto, this.fotos);
 }
 
+class EnvioItem {
+  final String titulo;
+  final String detalle;
+  final IconData icono;
+
+  const EnvioItem(this.titulo, this.detalle, this.icono);
+
+  factory EnvioItem.fotos(String punto, int n) => EnvioItem(
+        'Fotos de $punto',
+        '$n ${n == 1 ? 'foto' : 'fotos'}',
+        Icons.photo_library_outlined,
+      );
+
+  factory EnvioItem.reporte() => const EnvioItem(
+        'Reporte del día',
+        'Resumen MAÑANA / TARDE',
+        Icons.description_outlined,
+      );
+}
+
+Future<bool> confirmarEnvio(BuildContext context, EnvioItem item) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      icon: Icon(item.icono),
+      title: Text(item.titulo),
+      content: Text(
+        '${item.detalle}\n\n'
+        'Elige el grupo de WhatsApp. Al terminar, vuelve a la app.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton.icon(
+          onPressed: () => Navigator.pop(ctx, true),
+          icon: const Icon(Icons.send),
+          label: const Text('Enviar'),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
 List<Grupo> grupos(List<Rec> recs) {
   final gs = <Grupo>[];
   for (final p in puntos) {
@@ -161,6 +208,7 @@ class _HomeState extends State<Home> {
   String punto = 'N01';
   List<Rec> recs = [];
   bool busy = false;
+  int pagina = 0;
 
   @override
   void initState() {
@@ -182,9 +230,10 @@ class _HomeState extends State<Home> {
   Future<void> cargar() async {
     final sp = await SharedPreferences.getInstance();
     final s = sp.getString('recs');
-    if (s != null) {
-      setState(() => recs = (jsonDecode(s) as List).map((e) => Rec.fromJson(e)).toList());
-    }
+    final cargados = s == null
+        ? <Rec>[]
+        : (jsonDecode(s) as List).map((e) => Rec.fromJson(e)).toList();
+    if (mounted) setState(() => recs = cargados);
   }
 
   Future<void> guardar() async {
@@ -211,45 +260,83 @@ class _HomeState extends State<Home> {
     } catch (_) {}
     recs.add(Rec(punto, inicio, t, dst));
     await guardar();
-    if (mounted) setState(() => busy = false);
+    if (mounted) {
+      setState(() => busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Foto de ${inicio ? 'inicio' : 'cierre'} guardada')),
+      );
+    }
+  }
+
+  Future<void> eliminar(Rec r) async {
+    final indice = recs.indexOf(r);
+    if (indice < 0) return;
+    setState(() => recs.remove(r));
+    await guardar();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Registro de ${r.punto} eliminado'),
+        action: SnackBarAction(
+          label: 'Deshacer',
+          onPressed: () async {
+            setState(() => recs.insert(indice > recs.length ? recs.length : indice, r));
+            await guardar();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> mostrarAcciones(String rep, List<Rec> lista) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            const ListTile(
+              title: Text('Acciones del reporte'),
+              subtitle: Text('Elige qué quieres hacer con los registros de hoy.'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.copy_outlined),
+              title: const Text('Copiar reporte'),
+              enabled: rep.isNotEmpty,
+              onTap: () {
+                Navigator.pop(ctx);
+                Clipboard.setData(ClipboardData(text: rep));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Reporte copiado')),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Compartir por WhatsApp'),
+              enabled: lista.isNotEmpty,
+              onTap: () {
+                Navigator.pop(ctx);
+                compartirPorPuntos(lista, rep);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // Envia punto por punto (2 fotos + nombre del punto) y al final el reporte del dia.
   Future<void> compartirPorPuntos(List<Rec> lista, String rep) async {
     final gs = grupos(lista);
-    final total = gs.length + 1;
-    for (var i = 0; i < gs.length; i++) {
-      final g = gs[i];
-      final ok = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => AlertDialog(
-          title: Text('Envío ${i + 1} de $total'),
-          content: Text('${g.punto} · ${g.fotos.length} ${g.fotos.length == 1 ? 'foto' : 'fotos'}\n'
-              'Elige el grupo de WhatsApp. Al terminar, vuelve a la app.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Enviar')),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
+    for (final g in gs) {
+      final item = EnvioItem.fotos(g.punto, g.fotos.length);
+      if (!await confirmarEnvio(context, item) || !mounted) return;
       await Share.shareXFiles(g.fotos.map((r) => XFile(r.path)).toList(), text: g.punto);
       if (!mounted) return;
     }
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        title: Text('Envío $total de $total'),
-        content: const Text('Reporte general del día.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Enviar')),
-        ],
-      ),
-    );
-    if (ok == true) await Share.share(rep);
+    final item = EnvioItem.reporte();
+    if (await confirmarEnvio(context, item)) await Share.share(rep);
   }
 
   @override
@@ -274,10 +361,19 @@ class _HomeState extends State<Home> {
             : 'Último cierre a $horaUltimo. Puedes iniciar otra revisión.';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cierre de válvulas')),
+      appBar: AppBar(
+        title: const Text('Cierre de válvulas'),
+        actions: [
+          IconButton(
+            tooltip: 'Acciones del reporte',
+            icon: const Icon(Icons.more_vert),
+            onPressed: () => mostrarAcciones(rep, lista),
+          ),
+        ],
+      ),
       body: SafeArea(
         top: false,
-        child: Column(
+        child: pagina == 0 ? Column(
           children: [
             Expanded(
               child: ListView(
@@ -388,62 +484,99 @@ class _HomeState extends State<Home> {
                     const SizedBox(height: 4),
                     Text('Guardando foto…', style: Theme.of(context).textTheme.bodySmall),
                   ],
-                  const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Registros de hoy',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      Text(
-                        '${lista.length}',
-                        style: Theme.of(context)
-                            .textTheme
-                            .labelLarge
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (lista.isEmpty)
-                    Card(
-                      margin: EdgeInsets.zero,
-                      color: scheme.surfaceContainerLow,
-                      child: const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text('Todavía no hay fotos. Los registros aparecerán aquí.'),
-                      ),
-                    )
-                  else
-                    for (final r in lista.reversed)
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        color: r.punto == punto ? scheme.surfaceContainerLow : scheme.surface,
-                        child: ListTile(
-                          leading: Icon(
-                            r.inicio ? Icons.water_drop_outlined : Icons.check_circle_outline,
-                            color: r.inicio ? scheme.primary : scheme.tertiary,
-                          ),
-                          title: Text('${r.inicio ? 'Inicio' : 'Cierre'} · ${r.punto}'),
-                          subtitle: Text('${hm(r.t)}:${two(r.t.second)}'),
-                          trailing: IconButton(
-                            tooltip: 'Eliminar registro',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () async {
-                              setState(() => recs.remove(r));
-                              await guardar();
-                            },
-                          ),
-                        ),
-                      ),
                 ],
               ),
             ),
             _pieReporte(context, lista, rep),
           ],
-        ),
+        ) : _pantallaRegistros(lista, scheme),
+      ),
+      floatingActionButton: pagina == 1
+          ? FloatingActionButton.extended(
+              onPressed: busy ? null : () => tomar(!cierrePendiente),
+              icon: const Icon(Icons.add),
+              label: Text(cierrePendiente ? 'Registrar cierre' : 'Nuevo registro'),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: pagina,
+        onDestinationSelected: (index) => setState(() => pagina = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.camera_alt_outlined),
+            selectedIcon: Icon(Icons.camera_alt),
+            label: 'Registrar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.photo_library_outlined),
+            selectedIcon: Icon(Icons.photo_library),
+            label: 'Registros',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pantallaRegistros(List<Rec> lista, ColorScheme scheme) {
+    return RefreshIndicator(
+      onRefresh: cargar,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Registros de hoy', style: Theme.of(context).textTheme.titleMedium),
+              ),
+              Text('${lista.length}', style: Theme.of(context).textTheme.labelLarge),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (lista.isEmpty)
+            Card(
+              margin: EdgeInsets.zero,
+              color: scheme.surfaceContainerLow,
+              child: const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Todavía no hay fotos. Desliza hacia abajo para actualizar.'),
+              ),
+            )
+          else
+            for (final r in lista.reversed)
+              Dismissible(
+                key: ValueKey(r.path),
+                direction: DismissDirection.endToStart,
+                background: Container(
+                  alignment: Alignment.centerRight,
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  decoration: BoxDecoration(
+                    color: scheme.errorContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+                ),
+                onDismissed: (_) => eliminar(r),
+                child: Card(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  color: r.punto == punto ? scheme.surfaceContainerLow : scheme.surface,
+                  child: ListTile(
+                    leading: Icon(
+                      r.inicio ? Icons.water_drop_outlined : Icons.check_circle_outline,
+                      color: r.inicio ? scheme.primary : scheme.tertiary,
+                    ),
+                    title: Text('${r.inicio ? 'Inicio' : 'Cierre'} · ${r.punto}'),
+                    subtitle: Text('${hm(r.t)}:${two(r.t.second)}'),
+                    trailing: IconButton(
+                      tooltip: 'Eliminar registro',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => eliminar(r),
+                    ),
+                  ),
+                ),
+              ),
+        ],
       ),
     );
   }
@@ -511,33 +644,13 @@ class _HomeState extends State<Home> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: rep.isEmpty
-                      ? null
-                      : () {
-                          Clipboard.setData(ClipboardData(text: rep));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Reporte copiado')),
-                          );
-                        },
-                  icon: const Icon(Icons.copy_outlined),
-                  label: const Text('Copiar reporte'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: lista.isEmpty
-                      ? null
-                      : () => compartirPorPuntos(lista, rep),
-                  icon: const Icon(Icons.share_outlined),
-                  label: const Text('Compartir'),
-                ),
-              ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => mostrarAcciones(rep, lista),
+              icon: const Icon(Icons.more_horiz),
+              label: const Text('Más acciones'),
+            ),
           ),
         ],
       ),
