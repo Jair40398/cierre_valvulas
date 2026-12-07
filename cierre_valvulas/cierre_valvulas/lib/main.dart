@@ -125,8 +125,6 @@ class _HomeState extends State<Home> {
     return registros.isEmpty ? null : registros.last;
   }
 
-  bool get cierrePendiente => ultimoDelPunto?.inicio == true;
-
   Future<void> cargar() async {
     final sp = await SharedPreferences.getInstance();
     final s = sp.getString('recs');
@@ -167,6 +165,10 @@ class _HomeState extends State<Home> {
     final lista = hoy;
     final rep = reporte(lista);
     final ultimo = ultimoDelPunto;
+    final cierrePendiente = ultimo?.inicio == true;
+    final horaUltimo = ultimo == null
+        ? 'hora no disponible'
+        : '${hm(ultimo.t)}:${two(ultimo.t.second)}';
     final scheme = Theme.of(context).colorScheme;
     final estado = cierrePendiente
         ? 'Cierre pendiente'
@@ -174,10 +176,10 @@ class _HomeState extends State<Home> {
             ? 'Sin iniciar'
             : 'Cerrada';
     final detalleEstado = cierrePendiente
-        ? 'Inicio registrado a ${hm(ultimo.t)}:${two(ultimo.t.second)}. Toma la foto cuando la válvula quede cerrada.'
+        ? 'Inicio registrado a $horaUltimo. Toma la foto cuando la válvula quede cerrada.'
         : ultimo == null
             ? 'Registra una foto del punto $punto con fuga para comenzar.'
-            : 'Último cierre a ${hm(ultimo.t)}:${two(ultimo.t.second)}. Puedes iniciar otra revisión.';
+            : 'Último cierre a $horaUltimo. Puedes iniciar otra revisión.';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Cierre de válvulas')),
