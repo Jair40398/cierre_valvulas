@@ -1,7 +1,7 @@
 name: cierre_valvulas
 description: Reporte de cierre de valvulas Petramas
 publish_to: none
-version: 0.1.0+1
+version: 0.1.2+3
 environment:
   sdk: ">=3.4.0 <4.0.0"
 dependencies:

@@ -288,42 +288,36 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Future<void> mostrarAcciones(String rep, List<Rec> lista) async {
-    await showModalBottomSheet<void>(
+  Future<void> mostrarRegistro(bool cierrePendiente) async {
+    final inicio = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Wrap(
           children: [
-            const ListTile(
-              title: Text('Acciones del reporte'),
-              subtitle: Text('Elige qué quieres hacer con los registros de hoy.'),
+            ListTile(
+              title: Text('Registrar foto'),
+              subtitle: Text('Selecciona el paso para $punto.'),
             ),
             ListTile(
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('Copiar reporte'),
-              enabled: rep.isNotEmpty,
-              onTap: () {
-                Navigator.pop(ctx);
-                Clipboard.setData(ClipboardData(text: rep));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Reporte copiado')),
-                );
-              },
+              leading: const Icon(Icons.water_drop_outlined),
+              title: const Text('Registrar inicio'),
+              subtitle: const Text('Fotografía el punto mientras hay fuga.'),
+              enabled: !busy && !cierrePendiente,
+              onTap: () => Navigator.pop(ctx, true),
             ),
             ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: const Text('Compartir por WhatsApp'),
-              enabled: lista.isNotEmpty,
-              onTap: () {
-                Navigator.pop(ctx);
-                compartirPorPuntos(lista, rep);
-              },
+              leading: const Icon(Icons.check_circle_outline),
+              title: const Text('Registrar cierre'),
+              subtitle: const Text('Fotografía el punto cuando esté cerrado.'),
+              enabled: !busy && cierrePendiente,
+              onTap: () => Navigator.pop(ctx, false),
             ),
           ],
         ),
       ),
     );
+    if (inicio != null && mounted) await tomar(inicio);
   }
 
   // Envia punto por punto (2 fotos + nombre del punto) y al final el reporte del dia.
@@ -363,20 +357,11 @@ class _HomeState extends State<Home> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Cierre de válvulas'),
-        actions: [
-          IconButton(
-            tooltip: 'Acciones del reporte',
-            icon: const Icon(Icons.more_vert),
-            onPressed: () => mostrarAcciones(rep, lista),
-          ),
-        ],
       ),
       body: SafeArea(
         top: false,
-        child: pagina == 0 ? Column(
-          children: [
-            Expanded(
-              child: ListView(
+        child: pagina == 0
+            ? ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                 children: [
                   Text(
@@ -441,12 +426,16 @@ class _HomeState extends State<Home> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    'Registrar foto',
+                    cierrePendiente
+                        ? 'Siguiente paso: registrar cierre'
+                        : 'Siguiente paso: registrar inicio',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Primero documenta la fuga; luego registra el cierre.',
+                    cierrePendiente
+                        ? 'Toma la foto cuando la válvula esté cerrada.'
+                        : 'Documenta la fuga del punto $punto.',
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium
@@ -484,18 +473,16 @@ class _HomeState extends State<Home> {
                     const SizedBox(height: 4),
                     Text('Guardando foto…', style: Theme.of(context).textTheme.bodySmall),
                   ],
+                  _pieReporte(context, lista, rep),
                 ],
-              ),
-            ),
-            _pieReporte(context, lista, rep),
-          ],
-        ) : _pantallaRegistros(lista, scheme),
+              )
+            : _pantallaRegistros(lista, scheme),
       ),
       floatingActionButton: pagina == 1
           ? FloatingActionButton.extended(
-              onPressed: busy ? null : () => tomar(!cierrePendiente),
+              onPressed: busy ? null : () => mostrarRegistro(cierrePendiente),
               icon: const Icon(Icons.add),
-              label: Text(cierrePendiente ? 'Registrar cierre' : 'Nuevo registro'),
+              label: const Text('Registrar foto'),
             )
           : null,
       bottomNavigationBar: NavigationBar(
@@ -644,13 +631,31 @@ class _HomeState extends State<Home> {
             ),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => mostrarAcciones(rep, lista),
-              icon: const Icon(Icons.more_horiz),
-              label: const Text('Más acciones'),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: lista.isEmpty ? null : () => compartirPorPuntos(lista, rep),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartir por WhatsApp'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: rep.isEmpty
+                      ? null
+                      : () {
+                          Clipboard.setData(ClipboardData(text: rep));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Reporte copiado')),
+                          );
+                        },
+                  icon: const Icon(Icons.copy_outlined),
+                  label: const Text('Copiar'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
