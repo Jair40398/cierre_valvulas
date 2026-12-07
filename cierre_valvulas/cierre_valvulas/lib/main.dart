@@ -10,6 +10,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// Paleta valve-color-palette
+const azulCobalto = Color(0xFF0056B3);
+const negroCarbon = Color(0xFF1C1C1C);
+const grisPlata = Color(0xFFCCCCCC);
+const blancoPuro = Color(0xFFFFFFFF);
+const azulCeleste = Color(0xFF2086E5);
+
 const puntos = ['N01', 'T01', 'PM01', 'M01'];
 const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 List<CameraDescription> cams = [];
@@ -26,9 +33,26 @@ Future<void> main() async {
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF535B98)),
-      scaffoldBackgroundColor: const Color(0xFFF8F7FC),
-      appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF8F7FC), elevation: 0),
+      colorScheme: ColorScheme.fromSeed(seedColor: azulCobalto).copyWith(
+        primary: azulCobalto,
+        onPrimary: blancoPuro,
+        primaryContainer: const Color(0xFFD6E7FA),
+        onPrimaryContainer: negroCarbon,
+        secondary: azulCeleste,
+        tertiary: azulCeleste,
+        surface: blancoPuro,
+        onSurface: negroCarbon,
+        onSurfaceVariant: const Color(0xFF4A4F55),
+        surfaceContainerLow: const Color(0xFFF2F5F9),
+        outline: grisPlata,
+        outlineVariant: grisPlata,
+      ),
+      scaffoldBackgroundColor: blancoPuro,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: azulCobalto,
+        foregroundColor: blancoPuro,
+        elevation: 0,
+      ),
       useMaterial3: true,
     ),
     home: const Home(),
@@ -97,6 +121,36 @@ String reporte(List<Rec> recs) {
   return s;
 }
 
+// Grupos para enviar: por cada punto, sus 2 fotos (inicio, final) en orden cronologico.
+// Si una foto queda sin par, se envia sola igual.
+class Grupo {
+  final String punto;
+  final List<Rec> fotos;
+  Grupo(this.punto, this.fotos);
+}
+
+List<Grupo> grupos(List<Rec> recs) {
+  final gs = <Grupo>[];
+  for (final p in puntos) {
+    final r = recs.where((x) => x.punto == p).toList()..sort((a, b) => a.t.compareTo(b.t));
+    Rec? ini;
+    for (final x in r) {
+      if (x.inicio) {
+        if (ini != null) gs.add(Grupo(p, [ini]));
+        ini = x;
+      } else if (ini == null) {
+        gs.add(Grupo(p, [x]));
+      } else {
+        gs.add(Grupo(p, [ini, x]));
+        ini = null;
+      }
+    }
+    if (ini != null) gs.add(Grupo(p, [ini]));
+  }
+  gs.sort((a, b) => a.fotos.first.t.compareTo(b.fotos.first.t));
+  return gs;
+}
+
 class Home extends StatefulWidget {
   const Home({super.key});
   @override
@@ -158,6 +212,44 @@ class _HomeState extends State<Home> {
     recs.add(Rec(punto, inicio, t, dst));
     await guardar();
     if (mounted) setState(() => busy = false);
+  }
+
+  // Envia punto por punto (2 fotos + nombre del punto) y al final el reporte del dia.
+  Future<void> compartirPorPuntos(List<Rec> lista, String rep) async {
+    final gs = grupos(lista);
+    final total = gs.length + 1;
+    for (var i = 0; i < gs.length; i++) {
+      final g = gs[i];
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AlertDialog(
+          title: Text('Envío ${i + 1} de $total'),
+          content: Text('${g.punto} · ${g.fotos.length} ${g.fotos.length == 1 ? 'foto' : 'fotos'}\n'
+              'Elige el grupo de WhatsApp. Al terminar, vuelve a la app.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Enviar')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      await Share.shareXFiles(g.fotos.map((r) => XFile(r.path)).toList(), text: g.punto);
+      if (!mounted) return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: Text('Envío $total de $total'),
+        content: const Text('Reporte general del día.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Enviar')),
+        ],
+      ),
+    );
+    if (ok == true) await Share.share(rep);
   }
 
   @override
@@ -440,10 +532,7 @@ class _HomeState extends State<Home> {
                 child: FilledButton.icon(
                   onPressed: lista.isEmpty
                       ? null
-                      : () => Share.shareXFiles(
-                            lista.map((r) => XFile(r.path)).toList(),
-                            text: rep,
-                          ),
+                      : () => compartirPorPuntos(lista, rep),
                   icon: const Icon(Icons.share_outlined),
                   label: const Text('Compartir'),
                 ),
