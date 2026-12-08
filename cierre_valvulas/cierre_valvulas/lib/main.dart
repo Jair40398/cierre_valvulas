@@ -47,7 +47,7 @@ Future<void> main() async {
         outline: grisPlata,
         outlineVariant: grisPlata,
       ),
-      scaffoldBackgroundColor: blancoPuro,
+    scaffoldBackgroundColor: const Color(0xFFF3F6FA),
       appBarTheme: const AppBarTheme(
         backgroundColor: azulCobalto,
         foregroundColor: blancoPuro,
@@ -365,12 +365,12 @@ class _HomeState extends State<Home> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                 children: [
                   Text(
-                    'Punto de inspección',
+                    '¿Qué válvula vas a revisar?',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Selecciona la válvula que vas a revisar.',
+                    'Elige un punto para ver su estado y siguiente paso.',
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium
@@ -392,7 +392,11 @@ class _HomeState extends State<Home> {
                   const SizedBox(height: 14),
                   Card(
                     margin: EdgeInsets.zero,
-                    color: scheme.surfaceContainerLow,
+                    color: cierrePendiente
+                        ? const Color(0xFFFFF3D6)
+                        : ultimo == null
+                            ? blancoPuro
+                            : const Color(0xFFE8F5EC),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Row(
@@ -404,7 +408,11 @@ class _HomeState extends State<Home> {
                                 : ultimo == null
                                     ? Icons.camera_alt_outlined
                                     : Icons.check_circle_outline,
-                            color: cierrePendiente ? scheme.primary : scheme.onSurfaceVariant,
+                            color: cierrePendiente
+                                ? const Color(0xFF9A6500)
+                                : ultimo == null
+                                    ? scheme.onSurfaceVariant
+                                    : const Color(0xFF287A45),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -442,30 +450,21 @@ class _HomeState extends State<Home> {
                         ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _botonAccion(
-                          icon: Icons.water_drop_outlined,
-                          titulo: 'Registrar inicio',
-                          ayuda: 'Foto con fuga',
-                          principal: !cierrePendiente,
-                          enabled: !busy && !cierrePendiente,
-                          onPressed: () => tomar(true),
-                        ),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 58,
+                    child: FilledButton.icon(
+                      onPressed: busy ? null : () => tomar(!cierrePendiente),
+                      icon: Icon(cierrePendiente ? Icons.check_circle_outline : Icons.water_drop_outlined),
+                      label: Text(
+                        cierrePendiente
+                            ? 'Registrar cierre de $punto'
+                            : 'Registrar inicio de $punto',
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _botonAccion(
-                          icon: Icons.check_circle_outline,
-                          titulo: 'Registrar cierre',
-                          ayuda: 'Foto ya cerrada',
-                          principal: cierrePendiente,
-                          enabled: !busy && cierrePendiente,
-                          onPressed: () => tomar(false),
-                        ),
+                      style: FilledButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
-                    ],
+                    ),
                   ),
                   if (busy) ...[
                     const SizedBox(height: 12),
@@ -568,48 +567,13 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _botonAccion({
-    required IconData icon,
-    required String titulo,
-    required String ayuda,
-    required bool principal,
-    required bool enabled,
-    required VoidCallback onPressed,
-  }) {
-    final contenido = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon),
-        const SizedBox(height: 4),
-        Text(titulo, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
-        Text(ayuda, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelSmall),
-      ],
-    );
-    final style = ButtonStyle(
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      ),
-      minimumSize: const WidgetStatePropertyAll(Size(0, 82)),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      ),
-    );
-
-    if (principal) {
-      return FilledButton(onPressed: enabled ? onPressed : null, style: style, child: contenido);
-    }
-    return OutlinedButton(onPressed: enabled ? onPressed : null, style: style, child: contenido);
-  }
-
   Widget _pieReporte(BuildContext context, List<Rec> lista, String rep) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border(top: BorderSide(color: scheme.outlineVariant)),
-      ),
-      child: Column(
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -658,6 +622,7 @@ class _HomeState extends State<Home> {
             ],
           ),
         ],
+        ),
       ),
     );
   }
