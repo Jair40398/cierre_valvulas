@@ -513,144 +513,156 @@ class _HomeState extends State<Home> {
     return r.last.inicio ? 1 : 2;
   }
 
+  // Sistema de espacios: 16 de margen, 12 entre bloques, radio 16 en todas las tarjetas.
+  static const double _gap = 12;
+
+  String _etiquetaEstado(int e) => switch (e) { 1 => 'Pendiente', 2 => 'Cerrada', _ => 'Sin iniciar' };
+  Color _colorEstado(int e) => switch (e) { 1 => azulCeleste, 2 => azulCobalto, _ => textoSuave };
+
+  // 1) Elegir punto: 4 casillas iguales que ya muestran el estado de cada válvula.
   Widget _selectorPuntos() {
     return Row(
       children: [
         for (var i = 0; i < puntos.length; i++) ...[
           if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: ChoiceChip(
-              showCheckmark: false,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-              labelPadding: EdgeInsets.zero,
-              selected: punto == puntos[i],
-              selectedColor: cobaltoSuave,
-              backgroundColor: blancoPuro,
-              side: BorderSide(
-                color: punto == puntos[i] ? azulCobalto : grisPlata,
-                width: punto == puntos[i] ? 1.6 : 1,
-              ),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              onSelected: (_) => setState(() => punto = puntos[i]),
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: switch (_estadoPunto(puntos[i])) {
-                        1 => azulCeleste,
-                        2 => azulCobalto,
-                        _ => grisPlata,
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    puntos[i],
-                    style: TextStyle(
-                      fontWeight: punto == puntos[i] ? FontWeight.w700 : FontWeight.w500,
-                      color: punto == puntos[i] ? azulCobalto : negroCarbon,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          Expanded(child: _casillaPunto(puntos[i])),
         ],
       ],
     );
   }
 
-  Widget _tarjetaEstado(Rec? ultimo, bool cierrePendiente, String estado, String detalle) {
-    final tema = Theme.of(context).textTheme;
-    final cerrada = !cierrePendiente && ultimo != null;
-    final fondo = cerrada ? azulCobalto : (cierrePendiente ? celesteSuave : blancoPuro);
-    final borde = cerrada ? azulCobalto : (cierrePendiente ? azulCeleste : grisPlata);
-    final textoColor = cerrada ? blancoPuro : negroCarbon;
-    final iconoFondo = cerrada ? const Color(0x2EFFFFFF) : (cierrePendiente ? azulCeleste : fondoApp);
-    final iconoColor = cerrada ? blancoPuro : (cierrePendiente ? blancoPuro : textoSuave);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: fondo,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borde, width: cierrePendiente ? 1.6 : 1),
+  Widget _casillaPunto(String p) {
+    final sel = punto == p;
+    final e = _estadoPunto(p);
+    return Material(
+      color: sel ? cobaltoSuave : blancoPuro,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: sel ? azulCobalto : grisPlata, width: sel ? 2 : 1),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => setState(() => punto = p),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            children: [
+              Text(
+                p,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: sel ? azulCobalto : negroCarbon,
+                ),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                child: Text(
+                  _etiquetaEstado(e),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: _colorEstado(e),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 2) Tarjeta del punto elegido: estado + qué hacer + el botón de acción, todo junto.
+  Widget _tarjetaPunto(Rec? ultimo, bool cierrePendiente, String estado, String detalle) {
+    final tema = Theme.of(context).textTheme;
+    final e = cierrePendiente ? 1 : (ultimo == null ? 0 : 2);
+    final acento = e == 1 ? azulCeleste : (e == 2 ? azulCobalto : grisPlata);
+    final icono = e == 1 ? Icons.pending_actions : (e == 2 ? Icons.check_circle_outline : Icons.camera_alt_outlined);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: blancoPuro,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: e == 0 ? grisPlata : acento, width: e == 0 ? 1 : 1.6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(color: iconoFondo, shape: BoxShape.circle),
-            child: Icon(
-              cerrada
-                  ? Icons.check_circle_outline
-                  : (cierrePendiente ? Icons.pending_actions : Icons.camera_alt_outlined),
-              color: iconoColor,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: e == 0 ? fondoApp : (e == 1 ? celesteSuave : cobaltoSuave),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icono, color: e == 0 ? textoSuave : acento),
+              ),
+              const SizedBox(width: _gap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(punto, style: tema.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
+                    Text(estado,
+                        style: tema.labelLarge?.copyWith(color: _colorEstado(e), fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Text(detalle, style: tema.bodyMedium?.copyWith(color: textoSuave)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: busy ? null : () => tomar(!cierrePendiente),
+            icon: Icon(cierrePendiente ? Icons.check_circle_outline : Icons.water_drop_outlined),
+            label: Text(
+              cierrePendiente ? 'Registrar cierre' : 'Registrar inicio',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$punto · $estado',
-                  style: tema.titleSmall?.copyWith(color: textoColor, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  detalle,
-                  style: tema.bodySmall?.copyWith(color: cerrada ? blancoPuro : textoSuave),
-                ),
-              ],
-            ),
-          ),
+          if (busy) ...[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(color: azulCeleste, backgroundColor: celesteSuave),
+            const SizedBox(height: 4),
+            Text('Guardando foto…', style: tema.bodySmall?.copyWith(color: textoSuave)),
+          ],
         ],
       ),
     );
   }
+
+  Widget _tituloSeccion(String t) => Padding(
+        padding: const EdgeInsets.only(left: 2, bottom: 8),
+        child: Text(t,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+      );
 
   Widget _pantallaRegistrar(List<Rec> lista, String rep, Rec? ultimo, bool cierrePendiente,
       String estado, String detalleEstado) {
-    final tema = Theme.of(context).textTheme;
     final arriba = <Widget>[
-      Text('¿Qué válvula vas a revisar?',
-          style: tema.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-      const SizedBox(height: 10),
+      _tituloSeccion('¿Qué válvula vas a revisar?'),
       _selectorPuntos(),
-      const SizedBox(height: 14),
-      _tarjetaEstado(ultimo, cierrePendiente, estado, detalleEstado),
-      const SizedBox(height: 16),
-      FilledButton.icon(
-        onPressed: busy ? null : () => tomar(!cierrePendiente),
-        icon: Icon(cierrePendiente ? Icons.check_circle_outline : Icons.water_drop_outlined),
-        label: Text(
-          cierrePendiente ? 'Registrar cierre de $punto' : 'Registrar inicio de $punto',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-      ),
-      if (busy) ...[
-        const SizedBox(height: 10),
-        const LinearProgressIndicator(color: azulCeleste, backgroundColor: celesteSuave),
-        const SizedBox(height: 4),
-        Text('Guardando foto…', style: tema.bodySmall?.copyWith(color: textoSuave)),
-      ],
-      const SizedBox(height: 16),
+      const SizedBox(height: _gap),
+      _tarjetaPunto(ultimo, cierrePendiente, estado, detalleEstado),
+      const SizedBox(height: 20),
+      _tituloSeccion('Reporte de hoy'),
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        // Pantalla alta: el reporte ocupa todo el espacio libre. Pantalla baja: se hace scroll.
-        if (box.maxHeight < 640) {
+        // Pantalla alta: el reporte se estira hasta abajo. Pantalla baja: se hace scroll.
+        if (box.maxHeight < 660) {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
               ...arriba,
-              SizedBox(height: 380, child: _pieReporte(context, lista, rep)),
+              SizedBox(height: 150, child: _cajaReporte(context, rep)),
+              const SizedBox(height: _gap),
+              _accionesReporte(lista, rep),
             ],
           );
         }
@@ -660,7 +672,9 @@ class _HomeState extends State<Home> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ...arriba,
-              Expanded(child: _pieReporte(context, lista, rep)),
+              Expanded(child: _cajaReporte(context, rep)),
+              const SizedBox(height: _gap),
+              _accionesReporte(lista, rep),
             ],
           ),
         );
@@ -704,58 +718,51 @@ class _HomeState extends State<Home> {
     return SelectableText.rich(TextSpan(children: spans));
   }
 
-  Widget _pieReporte(BuildContext context, List<Rec> lista, String rep) {
-    final tema = Theme.of(context).textTheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.description_outlined, size: 20, color: azulCobalto),
-                const SizedBox(width: 8),
-                Text('Reporte de hoy', style: tema.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                constraints: const BoxConstraints(minHeight: 96),
-                decoration: BoxDecoration(
-                  color: fondoApp,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: grisPlata),
-                ),
-                child: SingleChildScrollView(
-                  child: SizedBox(width: double.infinity, child: _vistaReporte(context, rep)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: lista.isEmpty ? null : () => compartirPorPuntos(lista, rep),
-              icon: const Icon(Icons.share_outlined),
-              label: const Text('Compartir por WhatsApp'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: rep.isEmpty
-                  ? null
-                  : () {
-                      Clipboard.setData(ClipboardData(text: rep));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Reporte copiado')),
-                      );
-                    },
-              icon: const Icon(Icons.copy_outlined),
-              label: const Text('Copiar reporte'),
-            ),
-          ],
-        ),
+  // 3) Reporte: una sola caja con el mismo estilo que las demás tarjetas.
+  Widget _cajaReporte(BuildContext context, String rep) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: blancoPuro,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: grisPlata),
       ),
+      child: SingleChildScrollView(
+        child: SizedBox(width: double.infinity, child: _vistaReporte(context, rep)),
+      ),
+    );
+  }
+
+  // 4) Enviar: acción principal grande + acción secundaria al lado, en una sola fila.
+  Widget _accionesReporte(List<Rec> lista, String rep) {
+    return Row(
+      children: [
+        Expanded(
+          flex: 5,
+          child: FilledButton.icon(
+            onPressed: lista.isEmpty ? null : () => compartirPorPuntos(lista, rep),
+            icon: const Icon(Icons.share_outlined),
+            label: const FittedBox(child: Text('Enviar por WhatsApp')),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 3,
+          child: OutlinedButton.icon(
+            onPressed: rep.isEmpty
+                ? null
+                : () {
+                    Clipboard.setData(ClipboardData(text: rep));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Reporte copiado')),
+                    );
+                  },
+            icon: const Icon(Icons.copy_outlined),
+            label: const Text('Copiar'),
+          ),
+        ),
+      ],
     );
   }
 }
