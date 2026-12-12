@@ -20,6 +20,21 @@ jobs:
           cp -r lib /tmp/lib && cp pubspec.yaml /tmp/pubspec.yaml
           flutter create --platforms=android --org pe.petramas --project-name cierre_valvulas .
           rm -rf lib && cp -r /tmp/lib lib && cp /tmp/pubspec.yaml pubspec.yaml
+      - name: Instalar NDK con reintentos
+        shell: bash
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk_version="28.2.13676358"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          for attempt in 1 2 3; do
+            if "$sdkmanager" --install "ndk;$ndk_version"; then
+              exit 0
+            fi
+            rm -rf "$ANDROID_HOME/.downloadIntermediates" "$ANDROID_HOME/ndk/$ndk_version"
+            sleep $((attempt * 10))
+          done
+          echo "No se pudo instalar el NDK $ndk_version tras 3 intentos."
+          exit 1
       - name: Permiso de camara y minSdk
         run: |
           sed -i '0,/<application/s//<uses-permission android:name="android.permission.CAMERA"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
