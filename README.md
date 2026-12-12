@@ -2,6 +2,12 @@
 
 App Android (Flutter) para registrar el cierre de válvulas en campo, Petramas. Toma las fotos de **inicio** (con fuga) y **cierre** de cada punto, les pone la hora con segundos, arma el reporte del día y lo envía por WhatsApp.
 
+## Descargar la app
+
+Descarga el APK para Android desde MediaFire:
+
+[Descargar cierre-de-valvula.apk](https://www.mediafire.com/file/ih58zhwjb1jsosf/cierre-de-valvula.apk/file)
+
 ## Qué hace
 
 - Registra fotos por punto de inspección: **N01, T01, PM01 y M01**.
@@ -52,9 +58,9 @@ El botón **Compartir** envía en pasos, igual que se hace a mano:
 
 En cada paso la app muestra un aviso ("Envío 2 de 5"). Al tocar **Enviar** se abre WhatsApp, eliges el grupo y vuelves a la app para el siguiente paso. Android no permite mandar varios mensajes seguidos con un solo toque, por eso hay que elegir el grupo en cada envío.
 
-## Obtener el APK
+## Generar el APK
 
-El APK se genera solo con GitHub Actions:
+También puedes generar el APK desde GitHub Actions:
 
 1. Haz push a la rama `main` (o ve a **Actions → APK → Run workflow**).
 2. Cuando termine, entra a la ejecución y descarga el artefacto **cierre-valvulas-apk**.
