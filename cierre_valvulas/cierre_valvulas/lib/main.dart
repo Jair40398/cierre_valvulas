@@ -10,12 +10,20 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// Paleta valve-color-palette
-const azulCobalto = Color(0xFF0056B3); // acción principal, cierre hecho
+// Paleta valve-color-palette v2
+// Marca (azul): barra, botones, selección. El ESTADO se lee por color propio (gris / ámbar / verde).
+const azulCobalto = Color(0xFF0056B3); // marca: acción principal y selección
 const negroCarbon = Color(0xFF1C1C1C); // texto
-const grisPlata = Color(0xFFCCCCCC); // bordes y divisores
+const grisPlata = Color(0xFFB8C2CE); // bordes suaves de tarjetas y divisores
+const grisBorde = Color(0xFF8A97A8); // bordes de controles (contraste 3:1, visible al sol)
 const blancoPuro = Color(0xFFFFFFFF); // superficies
-const azulCeleste = Color(0xFF2086E5); // acento: inicio / pendiente
+const azulCeleste = Color(0xFF2086E5); // acento decorativo (progreso)
+// Estados de la válvula
+const ambar = Color(0xFFB45309); // pendiente: hay fuga abierta, falta el cierre
+const ambarSuave = Color(0xFFFFF1D0);
+const verde = Color(0xFF1B7F3B); // cerrada: listo
+const verdeSuave = Color(0xFFDDF3E4);
+const rojoError = Color(0xFFC62828); // foto huérfana (cierre sin inicio)
 // Tonos derivados de la paleta (misma familia, solo más claros)
 const cobaltoSuave = Color(0xFFD6E7FA);
 const celesteSuave = Color(0xFFE6F1FC);
@@ -124,7 +132,29 @@ class Rec {
 String sellar(Map<String, String> a) {
   var im = img.decodeJpg(File(a['src']!).readAsBytesSync())!;
   im = img.bakeOrientation(im);
-  im = img.copyResize(im, width: 1440);
+  // Tamaño final fijo: 1440x1920 (foto vertical). Si salió horizontal: 1920x1440.
+  final vertical = im.height >= im.width;
+  final tw = vertical ? 1440 : 1920;
+  final th = vertical ? 1920 : 1440;
+  // Recorte centrado a proporción 3:4 (lo mismo que marca el recuadro de la cámara).
+  final objetivo = tw / th;
+  final actual = im.width / im.height;
+  if ((actual - objetivo).abs() > 0.002) {
+    var cw = im.width;
+    var ch = im.height;
+    if (actual > objetivo) {
+      cw = (im.height * objetivo).round();
+    } else {
+      ch = (im.width / objetivo).round();
+    }
+    im = img.copyCrop(im, x: (im.width - cw) ~/ 2, y: (im.height - ch) ~/ 2, width: cw, height: ch);
+  }
+  im = img.copyResize(
+    im,
+    width: tw,
+    height: th,
+    interpolation: im.width > tw ? img.Interpolation.average : img.Interpolation.cubic,
+  );
   final w = im.width, h = im.height;
   img.fillRect(im, x1: w - 560, y1: h - 72, x2: w, y2: h, color: img.ColorRgb8(255, 255, 255));
   img.drawString(im, a['txt']!, font: img.arial48, x: w - 545, y: h - 62, color: img.ColorRgb8(0, 0, 0));
@@ -175,6 +205,92 @@ String reporte(List<Rec> recs) {
 
 // Grupos para enviar: por cada punto, sus 2 fotos (inicio, final) en orden cronologico.
 // Si una foto queda sin par, se envia sola igual.
+// Fundido que mantiene el contenido arriba y a todo el ancho (sin saltos al cambiar de tamaño).
+Widget _apilar(Widget? actual, List<Widget> previos) => Stack(
+      fit: StackFit.passthrough,
+      alignment: Alignment.topCenter,
+      children: [...previos, if (actual != null) actual],
+    );
+
+// Aro que late suave detrás del ícono mientras el cierre está pendiente.
+class _Pulso extends StatefulWidget {
+  final Color color;
+  final bool activo;
+  final Widget child;
+  const _Pulso({required this.color, required this.activo, required this.child});
+  @override
+  State<_Pulso> createState() => _PulsoState();
+}
+
+class _PulsoState extends State<_Pulso> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+
+  @override
+  void initState() {
+    super.initState();
+    _sincronizar();
+  }
+
+  @override
+  void didUpdateWidget(_Pulso old) {
+    super.didUpdateWidget(old);
+    _sincronizar();
+  }
+
+  void _sincronizar() {
+    if (widget.activo) {
+      if (!_c.isAnimating) _c.repeat();
+    } else {
+      _c.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: SizedBox(
+      width: 44,
+      height: 44,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) {
+          // El aro se expande en el 65% del ciclo y descansa el resto (latido, no parpadeo).
+          final raw = _c.value / 0.65;
+          final t = raw > 1 ? 1.0 : raw;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (widget.activo)
+                Positioned(
+                  left: -9 * t,
+                  top: -9 * t,
+                  width: 44 + 18 * t,
+                  height: 44 + 18 * t,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: widget.color.withValues(alpha: 0.35 * (1 - t)),
+                    ),
+                  ),
+                ),
+              Positioned.fill(child: child!),
+            ],
+          );
+        },
+        child: widget.child,
+      ),
+      ),
+    );
+  }
+}
+
 class Grupo {
   final String punto;
   final List<Rec> fotos;
@@ -261,6 +377,22 @@ class _HomeState extends State<Home> {
   List<Rec> recs = [];
   bool busy = false;
   int pagina = 0;
+  bool copiado = false;
+  int _copiadoId = 0;
+
+  // Duración de animación; en 0 si el teléfono tiene activado "reducir animaciones".
+  Duration _dur(int ms) =>
+      MediaQuery.of(context).disableAnimations ? Duration.zero : Duration(milliseconds: ms);
+
+  Future<void> _copiar(String rep) async {
+    await Clipboard.setData(ClipboardData(text: rep));
+    HapticFeedback.lightImpact();
+    final id = ++_copiadoId;
+    if (!mounted) return;
+    setState(() => copiado = true);
+    await Future.delayed(const Duration(milliseconds: 1600));
+    if (mounted && id == _copiadoId) setState(() => copiado = false);
+  }
 
   @override
   void initState() {
@@ -372,9 +504,10 @@ class _HomeState extends State<Home> {
     if (inicio != null && mounted) await tomar(inicio);
   }
 
-  // Envia punto por punto (2 fotos + nombre del punto) y al final el reporte del dia.
+  // Envia solo las fotos del punto de la pestaña activa y al final el reporte del dia.
   Future<void> compartirPorPuntos(List<Rec> lista, String rep) async {
-    final gs = grupos(lista);
+    final actual = punto; // fija la pestaña al tocar el botón
+    final gs = grupos(lista).where((g) => g.punto == actual).toList();
     for (final g in gs) {
       final item = EnvioItem.fotos(g.punto, g.fotos.length);
       if (!await confirmarEnvio(context, item) || !mounted) return;
@@ -419,17 +552,29 @@ class _HomeState extends State<Home> {
       ),
       body: SafeArea(
         top: false,
-        child: pagina == 0
-            ? _pantallaRegistrar(lista, rep, ultimo, cierrePendiente, estado, detalleEstado)
-            : _pantallaRegistros(lista, scheme),
+        child: AnimatedSwitcher(
+          duration: _dur(220),
+          layoutBuilder: _apilar,
+          child: KeyedSubtree(
+            key: ValueKey(pagina),
+            child: pagina == 0
+                ? _pantallaRegistrar(lista, rep, ultimo, cierrePendiente, estado, detalleEstado)
+                : _pantallaRegistros(lista, scheme),
+          ),
+        ),
       ),
-      floatingActionButton: pagina == 1
-          ? FloatingActionButton.extended(
-              onPressed: busy ? null : () => mostrarRegistro(cierrePendiente),
-              icon: const Icon(Icons.add),
-              label: const Text('Registrar foto'),
-            )
-          : null,
+      floatingActionButton: AnimatedSwitcher(
+        duration: _dur(200),
+        transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+        child: pagina == 1
+            ? FloatingActionButton.extended(
+                key: const ValueKey('fab'),
+                onPressed: busy ? null : () => mostrarRegistro(cierrePendiente),
+                icon: const Icon(Icons.add),
+                label: const Text('Registrar foto'),
+              )
+            : const SizedBox.shrink(key: ValueKey('sinfab')),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: pagina,
         onDestinationSelected: (index) => setState(() => pagina = index),
@@ -503,8 +648,8 @@ class _HomeState extends State<Home> {
                           ? Icons.check_circle_outline
                           : (g.fotos.first.inicio ? Icons.pending_actions : Icons.error_outline),
                       color: g.fotos.length == 2
-                          ? azulCobalto
-                          : (g.fotos.first.inicio ? azulCeleste : Colors.orange),
+                          ? verde
+                          : (g.fotos.first.inicio ? ambar : rojoError),
                     ),
                     title: Text('${g.punto} · ${g.fotos.length} ${g.fotos.length == 1 ? 'foto' : 'fotos'}'),
                     subtitle: Text(
@@ -534,7 +679,8 @@ class _HomeState extends State<Home> {
   static const double _gap = 12;
 
   String _etiquetaEstado(int e) => switch (e) { 1 => 'Pendiente', 2 => 'Cerrada', _ => 'Sin iniciar' };
-  Color _colorEstado(int e) => switch (e) { 1 => azulCeleste, 2 => azulCobalto, _ => textoSuave };
+  Color _colorEstado(int e) => switch (e) { 1 => ambar, 2 => verde, _ => textoSuave };
+  Color _fondoEstado(int e) => switch (e) { 1 => ambarSuave, 2 => verdeSuave, _ => fondoApp };
 
   // 1) Elegir punto: 4 casillas iguales que ya muestran el estado de cada válvula.
   Widget _selectorPuntos() {
@@ -551,39 +697,57 @@ class _HomeState extends State<Home> {
   Widget _casillaPunto(String p) {
     final sel = punto == p;
     final e = _estadoPunto(p);
-    return Material(
-      color: sel ? cobaltoSuave : blancoPuro,
-      shape: RoundedRectangleBorder(
+    final color = _colorEstado(e);
+    return AnimatedContainer(
+      duration: _dur(180),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: sel ? cobaltoSuave : blancoPuro,
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: sel ? azulCobalto : grisPlata, width: sel ? 2 : 1),
+        border: Border.all(color: sel ? azulCobalto : grisBorde, width: 1.5),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => setState(() => punto = p),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            children: [
-              Text(
-                p,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: sel ? azulCobalto : negroCarbon,
-                ),
-              ),
-              const SizedBox(height: 2),
-              FittedBox(
-                child: Text(
-                  _etiquetaEstado(e),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => punto = p);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              children: [
+                Text(
+                  p,
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: _colorEstado(e),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: sel ? azulCobalto : negroCarbon,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                FittedBox(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedContainer(
+                        duration: _dur(180),
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 5),
+                      AnimatedDefaultTextStyle(
+                        duration: _dur(180),
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+                        child: Text(_etiquetaEstado(e)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -594,14 +758,17 @@ class _HomeState extends State<Home> {
   Widget _tarjetaPunto(Rec? ultimo, bool cierrePendiente, String estado, String detalle) {
     final tema = Theme.of(context).textTheme;
     final e = cierrePendiente ? 1 : (ultimo == null ? 0 : 2);
-    final acento = e == 1 ? azulCeleste : (e == 2 ? azulCobalto : grisPlata);
+    final acento = _colorEstado(e);
     final icono = e == 1 ? Icons.pending_actions : (e == 2 ? Icons.check_circle_outline : Icons.camera_alt_outlined);
-    return Container(
+    final reducir = MediaQuery.of(context).disableAnimations;
+    return AnimatedContainer(
+      duration: _dur(250),
+      curve: Curves.easeOut,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: blancoPuro,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: e == 0 ? grisPlata : acento, width: e == 0 ? 1 : 1.6),
+        border: Border.all(color: e == 0 ? grisPlata : acento, width: 1.6),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -609,14 +776,21 @@ class _HomeState extends State<Home> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: e == 0 ? fondoApp : (e == 1 ? celesteSuave : cobaltoSuave),
-                  shape: BoxShape.circle,
+              _Pulso(
+                color: acento,
+                activo: e == 1 && !reducir,
+                child: AnimatedContainer(
+                  duration: _dur(250),
+                  decoration: BoxDecoration(color: _fondoEstado(e), shape: BoxShape.circle),
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey(e),
+                    tween: Tween<double>(begin: 0.7, end: 1.0),
+                    duration: _dur(420),
+                    curve: Curves.easeOutBack,
+                    builder: (context, v, child) => Transform.scale(scale: v, child: child),
+                    child: Icon(icono, color: acento),
+                  ),
                 ),
-                child: Icon(icono, color: e == 0 ? textoSuave : acento),
               ),
               const SizedBox(width: _gap),
               Expanded(
@@ -625,7 +799,7 @@ class _HomeState extends State<Home> {
                   children: [
                     Text(punto, style: tema.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
                     Text(estado,
-                        style: tema.labelLarge?.copyWith(color: _colorEstado(e), fontWeight: FontWeight.w700)),
+                        style: tema.labelLarge?.copyWith(color: acento, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
                     Text(detalle, style: tema.bodyMedium?.copyWith(color: textoSuave)),
                   ],
@@ -642,12 +816,21 @@ class _HomeState extends State<Home> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
-          if (busy) ...[
-            const SizedBox(height: 10),
-            const LinearProgressIndicator(color: azulCeleste, backgroundColor: celesteSuave),
-            const SizedBox(height: 4),
-            Text('Guardando foto…', style: tema.bodySmall?.copyWith(color: textoSuave)),
-          ],
+          AnimatedSize(
+            duration: _dur(200),
+            alignment: Alignment.topCenter,
+            child: busy
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 10),
+                      const LinearProgressIndicator(color: azulCeleste, backgroundColor: celesteSuave),
+                      const SizedBox(height: 4),
+                      Text('Guardando foto…', style: tema.bodySmall?.copyWith(color: textoSuave)),
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
         ],
       ),
     );
@@ -665,7 +848,21 @@ class _HomeState extends State<Home> {
       _tituloSeccion('¿Qué válvula vas a revisar?'),
       _selectorPuntos(),
       const SizedBox(height: _gap),
-      _tarjetaPunto(ultimo, cierrePendiente, estado, detalleEstado),
+      AnimatedSwitcher(
+        duration: _dur(240),
+        layoutBuilder: _apilar,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: anim.drive(Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero)),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(
+          key: ValueKey(punto),
+          child: _tarjetaPunto(ultimo, cierrePendiente, estado, detalleEstado),
+        ),
+      ),
       const SizedBox(height: 20),
       _tituloSeccion('Reporte de hoy'),
     ];
@@ -701,7 +898,11 @@ class _HomeState extends State<Home> {
 
   // Vista previa del reporte con jerarquía visual (lo copiado/enviado sigue siendo el texto plano).
   Widget _vistaReporte(BuildContext context, String rep) {
-    final base = Theme.of(context).textTheme.bodyMedium?.copyWith(color: negroCarbon, height: 1.5);
+    final base = Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: negroCarbon,
+          height: 1.5,
+          fontFeatures: const [FontFeature.tabularFigures()], // cifras del mismo ancho: las horas se alinean
+        );
     if (rep.isEmpty) {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -728,7 +929,7 @@ class _HomeState extends State<Home> {
       } else if (l.startsWith('Punto |')) {
         st = base?.copyWith(color: textoSuave, fontSize: 12.5, fontWeight: FontWeight.w600);
       } else if (l.startsWith('- ')) {
-        st = base?.copyWith(color: azulCeleste, fontWeight: FontWeight.w600);
+        st = base?.copyWith(color: ambar, fontWeight: FontWeight.w600);
       }
       spans.add(TextSpan(text: txt + (i < lineas.length - 1 ? '\n' : ''), style: st));
     }
@@ -758,7 +959,7 @@ class _HomeState extends State<Home> {
         Expanded(
           flex: 5,
           child: FilledButton.icon(
-            onPressed: lista.isEmpty ? null : () => compartirPorPuntos(lista, rep),
+            onPressed: !lista.any((r) => r.punto == punto) ? null : () => compartirPorPuntos(lista, rep),
             icon: const Icon(Icons.share_outlined),
             label: const FittedBox(child: Text('Enviar por WhatsApp')),
           ),
@@ -767,16 +968,17 @@ class _HomeState extends State<Home> {
         Expanded(
           flex: 3,
           child: OutlinedButton.icon(
-            onPressed: rep.isEmpty
-                ? null
-                : () {
-                    Clipboard.setData(ClipboardData(text: rep));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Reporte copiado')),
-                    );
-                  },
-            icon: const Icon(Icons.copy_outlined),
-            label: const Text('Copiar'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: copiado ? verde : azulCobalto,
+              side: BorderSide(color: copiado ? verde : azulCobalto),
+            ),
+            onPressed: rep.isEmpty ? null : () => _copiar(rep),
+            icon: AnimatedSwitcher(
+              duration: _dur(180),
+              transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+              child: Icon(copiado ? Icons.check : Icons.copy_outlined, key: ValueKey(copiado)),
+            ),
+            label: FittedBox(child: Text(copiado ? 'Copiado' : 'Copiar')),
           ),
         ),
       ],
@@ -798,7 +1000,7 @@ class _CamPageState extends State<CamPage> {
   void initState() {
     super.initState();
     if (cams.isNotEmpty) {
-      c = CameraController(cams.first, ResolutionPreset.high, enableAudio: false);
+      c = CameraController(cams.first, ResolutionPreset.ultraHigh, enableAudio: false);
       c!.initialize().then((_) {
         if (mounted) setState(() {});
       });
@@ -823,11 +1025,52 @@ class _CamPageState extends State<CamPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(title: Text(widget.titulo)),
-      body: Center(child: ok ? CameraPreview(c!) : const CircularProgressIndicator()),
+      body: Center(
+        child: ok
+            ? CameraPreview(
+                c!,
+                child: LayoutBuilder(
+                  builder: (context, box) =>
+                      CustomPaint(size: box.biggest, painter: _MarcoPainter()),
+                ),
+              )
+            : const CircularProgressIndicator(),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: ok
           ? FloatingActionButton.large(onPressed: foto, child: const Icon(Icons.camera_alt))
           : null,
     );
   }
+}
+
+// Oscurece lo que quedará fuera de la foto (proporción 3:4) para ver exactamente qué se guarda.
+class _MarcoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ar = size.height >= size.width ? 3 / 4 : 4 / 3;
+    var w = size.width;
+    var h = size.height;
+    if (w / h > ar) {
+      w = h * ar;
+    } else {
+      h = w / ar;
+    }
+    final marco = Rect.fromCenter(center: size.center(Offset.zero), width: w, height: h);
+    final fuera = Path()
+      ..addRect(Offset.zero & size)
+      ..addRect(marco)
+      ..fillType = PathFillType.evenOdd;
+    canvas.drawPath(fuera, Paint()..color = const Color(0x99000000));
+    canvas.drawRect(
+      marco,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = const Color(0xCCFFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
