@@ -378,11 +378,18 @@ class _HomeState extends State<Home> {
     for (final g in gs) {
       final item = EnvioItem.fotos(g.punto, g.fotos.length);
       if (!await confirmarEnvio(context, item) || !mounted) return;
-      await Share.shareXFiles(g.fotos.map((r) => XFile(r.path)).toList(), text: g.punto);
+      await Share.shareXFiles(g.fotos.map((r) => XFile(r.path)).toList(), text: 'Desaguado ${g.punto}');
       if (!mounted) return;
     }
     final item = EnvioItem.reporte();
     if (await confirmarEnvio(context, item)) await Share.share(rep);
+  }
+
+  // Comparte solo un punto (sus 1 o 2 fotos), sin pasar por los demas.
+  Future<void> compartirGrupo(Grupo g) async {
+    final item = EnvioItem.fotos(g.punto, g.fotos.length);
+    if (!await confirmarEnvio(context, item) || !mounted) return;
+    await Share.shareXFiles(g.fotos.map((r) => XFile(r.path)).toList(), text: 'Desaguado ${g.punto}');
   }
 
   @override
@@ -468,9 +475,9 @@ class _HomeState extends State<Home> {
               ),
             )
           else
-            for (final r in lista.reversed)
+            for (final g in grupos(lista).reversed)
               Dismissible(
-                key: ValueKey(r.path),
+                key: ValueKey(g.fotos.first.path),
                 direction: DismissDirection.endToStart,
                 background: Container(
                   alignment: Alignment.centerRight,
@@ -482,21 +489,31 @@ class _HomeState extends State<Home> {
                   ),
                   child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
                 ),
-                onDismissed: (_) => eliminar(r),
+                onDismissed: (_) async {
+                  for (final r in g.fotos) {
+                    await eliminar(r);
+                  }
+                },
                 child: Card(
                   margin: const EdgeInsets.only(bottom: 6),
-                  color: r.punto == punto ? celesteSuave : blancoPuro,
+                  color: g.punto == punto ? celesteSuave : blancoPuro,
                   child: ListTile(
                     leading: Icon(
-                      r.inicio ? Icons.water_drop_outlined : Icons.check_circle_outline,
-                      color: r.inicio ? azulCeleste : azulCobalto,
+                      g.fotos.length == 2
+                          ? Icons.check_circle_outline
+                          : (g.fotos.first.inicio ? Icons.pending_actions : Icons.error_outline),
+                      color: g.fotos.length == 2
+                          ? azulCobalto
+                          : (g.fotos.first.inicio ? azulCeleste : Colors.orange),
                     ),
-                    title: Text('${r.inicio ? 'Inicio' : 'Cierre'} · ${r.punto}'),
-                    subtitle: Text('${hm(r.t)}:${two(r.t.second)}'),
+                    title: Text('${g.punto} · ${g.fotos.length} ${g.fotos.length == 1 ? 'foto' : 'fotos'}'),
+                    subtitle: Text(
+                      g.fotos.map((r) => '${r.inicio ? 'Inicio' : 'Cierre'} ${hm(r.t)}:${two(r.t.second)}').join(' · '),
+                    ),
                     trailing: IconButton(
-                      tooltip: 'Eliminar registro',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => eliminar(r),
+                      tooltip: 'Compartir ${g.punto}',
+                      icon: const Icon(Icons.share_outlined),
+                      onPressed: () => compartirGrupo(g),
                     ),
                   ),
                 ),

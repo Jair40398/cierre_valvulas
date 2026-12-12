@@ -10,6 +10,7 @@ App Android (Flutter) para registrar el cierre de válvulas en campo, Petramas. 
 - Calcula la duración de cada cierre (hora final − hora inicio).
 - Arma el **reporte del día** en tablas MAÑANA y TARDE, ordenadas por hora de inicio.
 - Avisa si a un punto le falta la foto de antes o de después.
+- En *Registros*, cada punto tiene su propio botón para **compartir solo sus fotos**, sin pasar por los demás.
 - Funciona sin internet. Todo se guarda en el teléfono.
 
 ## Cómo se usa
@@ -20,7 +21,7 @@ App Android (Flutter) para registrar el cierre de válvulas en campo, Petramas. 
 4. Repite con los demás puntos.
 5. Al terminar, usa **Copiar reporte** o **Compartir**.
 
-Si te equivocas, puedes borrar un registro con el ícono de basura en la lista *Registros de hoy*.
+Si te equivocas, puedes borrar un registro deslizándolo hacia la izquierda en la lista *Registros* (cada tarjeta es un punto con sus fotos).
 
 ## Reporte
 
@@ -46,7 +47,7 @@ Los avisos van debajo de las tablas, por ejemplo: `- Falta el antes o después d
 
 El botón **Compartir** envía en pasos, igual que se hace a mano:
 
-1. Por cada punto: las **2 fotos** (inicio y cierre) con un mensaje que dice solo el nombre del punto (por ejemplo, `N01`).
+1. Por cada punto: las **2 fotos** (inicio y cierre) con el mensaje `Desaguado N01` (nombre del punto correspondiente).
 2. Al final: el **reporte general del día**.
 
 En cada paso la app muestra un aviso ("Envío 2 de 5"). Al tocar **Enviar** se abre WhatsApp, eliges el grupo y vuelves a la app para el siguiente paso. Android no permite mandar varios mensajes seguidos con un solo toque, por eso hay que elegir el grupo en cada envío.
