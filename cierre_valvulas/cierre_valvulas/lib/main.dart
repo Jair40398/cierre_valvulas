@@ -465,6 +465,38 @@ class _HomeState extends State<Home> {
     }
   }
 
+  Future<void> mostrarRegistro(bool cierrePendiente) async {
+    final inicio = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              title: Text('Registrar foto'),
+              subtitle: Text('Selecciona el paso para $punto.'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.water_drop_outlined),
+              title: const Text('Registrar inicio'),
+              subtitle: const Text('Fotografía el punto mientras hay fuga.'),
+              enabled: !busy && !cierrePendiente,
+              onTap: () => Navigator.pop(ctx, true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.check_circle_outline),
+              title: const Text('Registrar cierre'),
+              subtitle: const Text('Fotografía el punto cuando esté cerrado.'),
+              enabled: !busy && cierrePendiente,
+              onTap: () => Navigator.pop(ctx, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (inicio != null && mounted) await tomar(inicio);
+  }
+
   void _avisoConDeshacer(String texto, Future<void> Function() deshacer) {
     final m = ScaffoldMessenger.of(context);
     m.hideCurrentSnackBar();
