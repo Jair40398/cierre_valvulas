@@ -10,7 +10,7 @@ Descarga el APK para Android desde MediaFire:
 
 ## Qué hace
 
-- Registra fotos por punto de inspección: **N01, T01, PM01 y M01**.
+- Registra fotos por punto de inspección: **N01, T01, PM01, M01, K01 y K02**.
 - Cada foto sale con la fecha y la hora (con segundos) estampadas en la esquina.
 - Guarda las fotos en el celular (carpeta `CierreValvulas/AAAA-MM-DD`) y en la galería, en el álbum *CierreValvulas*.
 - Calcula la duración de cada cierre (hora final − hora inicio).
@@ -21,7 +21,7 @@ Descarga el APK para Android desde MediaFire:
 
 ## Cómo se usa
 
-1. Elige el punto (N01, T01, PM01 o M01).
+1. Elige el punto (N01, T01, PM01, M01, K01 o K02).
 2. Toca **Registrar inicio** y toma la foto con la fuga.
 3. Cuando la válvula esté cerrada, toca **Registrar cierre** y toma la foto.
 4. Repite con los demás puntos.
@@ -122,7 +122,7 @@ cierre_valvulas/cierre_valvulas/
 Los puntos están en la constante `puntos` al inicio de `lib/main.dart`:
 
 ```dart
-const puntos = ['N01', 'T01', 'PM01', 'M01'];
+const puntos = ['N01', 'T01', 'PM01', 'M01', 'K01', 'K02'];
 ```
 
 Agrega o quita códigos según las válvulas en funcionamiento.
