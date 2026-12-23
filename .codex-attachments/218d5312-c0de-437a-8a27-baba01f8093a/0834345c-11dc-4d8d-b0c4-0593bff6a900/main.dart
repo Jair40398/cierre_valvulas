@@ -30,7 +30,7 @@ const celesteSuave = Color(0xFFE6F1FC);
 const fondoApp = Color(0xFFF3F6FA);
 const textoSuave = Color(0xFF4A4F55);
 
-const puntos = ['N01', 'T01', 'PM01', 'M01'];
+const puntos = ['N01', 'T01', 'PM01', 'M01', 'K01', 'K02'];
 const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 List<CameraDescription> cams = [];
 
@@ -123,9 +123,12 @@ class Rec {
   final String punto, path;
   final bool inicio;
   final DateTime t;
-  Rec(this.punto, this.inicio, this.t, this.path);
-  Map<String, dynamic> toJson() => {'p': punto, 'i': inicio, 't': t.toIso8601String(), 'f': path};
-  factory Rec.fromJson(Map<String, dynamic> j) => Rec(j['p'], j['i'], DateTime.parse(j['t']), j['f']);
+  bool arch; // archivado: sale del reporte y del día, pero no se pierde
+  Rec(this.punto, this.inicio, this.t, this.path, [this.arch = false]);
+  Map<String, dynamic> toJson() =>
+      {'p': punto, 'i': inicio, 't': t.toIso8601String(), 'f': path, 'a': arch};
+  factory Rec.fromJson(Map<String, dynamic> j) =>
+      Rec(j['p'], j['i'], DateTime.parse(j['t']), j['f'], j['a'] == true);
 }
 
 // Pega la hora (con segundos) en la esquina, como la foto original.
@@ -402,7 +405,17 @@ class _HomeState extends State<Home> {
 
   List<Rec> get hoy {
     final n = DateTime.now();
-    return recs.where((r) => r.t.year == n.year && r.t.month == n.month && r.t.day == n.day).toList()
+    return recs
+        .where((r) => !r.arch && r.t.year == n.year && r.t.month == n.month && r.t.day == n.day)
+        .toList()
+      ..sort((a, b) => a.t.compareTo(b.t));
+  }
+
+  List<Rec> get archivadosHoy {
+    final n = DateTime.now();
+    return recs
+        .where((r) => r.arch && r.t.year == n.year && r.t.month == n.month && r.t.day == n.day)
+        .toList()
       ..sort((a, b) => a.t.compareTo(b.t));
   }
 
@@ -452,26 +465,6 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Future<void> eliminar(Rec r) async {
-    final indice = recs.indexOf(r);
-    if (indice < 0) return;
-    setState(() => recs.remove(r));
-    await guardar();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Registro de ${r.punto} eliminado'),
-        action: SnackBarAction(
-          label: 'Deshacer',
-          onPressed: () async {
-            setState(() => recs.insert(indice > recs.length ? recs.length : indice, r));
-            await guardar();
-          },
-        ),
-      ),
-    );
-  }
-
   Future<void> mostrarRegistro(bool cierrePendiente) async {
     final inicio = await showModalBottomSheet<bool>(
       context: context,
@@ -502,6 +495,62 @@ class _HomeState extends State<Home> {
       ),
     );
     if (inicio != null && mounted) await tomar(inicio);
+  }
+
+  void _avisoConDeshacer(String texto, Future<void> Function() deshacer) {
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        action: SnackBarAction(label: 'Deshacer', onPressed: () => deshacer()),
+      ),
+    );
+  }
+
+  // Elimina las fotos del grupo de la lista (un solo aviso y un solo "Deshacer" para todas).
+  Future<void> eliminarGrupo(Grupo g) async {
+    final quitados = <MapEntry<int, Rec>>[];
+    for (final r in g.fotos) {
+      final i = recs.indexOf(r);
+      if (i >= 0) quitados.add(MapEntry(i, r));
+    }
+    if (quitados.isEmpty) return;
+    quitados.sort((a, b) => a.key.compareTo(b.key));
+    setState(() {
+      for (final q in quitados) {
+        recs.remove(q.value);
+      }
+    });
+    await guardar();
+    if (!mounted) return;
+    _avisoConDeshacer('${g.punto} eliminado', () async {
+      setState(() {
+        for (final q in quitados) {
+          recs.insert(q.key > recs.length ? recs.length : q.key, q.value);
+        }
+      });
+      await guardar();
+    });
+  }
+
+  // Archivar saca el grupo del día y del reporte sin borrarlo; restaurar lo devuelve.
+  Future<void> archivarGrupo(Grupo g, bool archivar) async {
+    setState(() {
+      for (final r in g.fotos) {
+        r.arch = archivar;
+      }
+    });
+    await guardar();
+    if (!mounted) return;
+    _avisoConDeshacer(archivar ? '${g.punto} archivado' : '${g.punto} restaurado', () async {
+      setState(() {
+        for (final r in g.fotos) {
+          r.arch = !archivar;
+        }
+      });
+      await guardar();
+    });
   }
 
   // Envia solo las fotos del punto de la pestaña activa y al final el reporte del dia.
@@ -594,7 +643,86 @@ class _HomeState extends State<Home> {
     );
   }
 
+  // Fondo que aparece detrás de la fila al deslizar (ícono + palabra, para que se entienda sin adivinar).
+  Widget _fondoSwipe(String texto, IconData icono, Color fondo, Color frente, bool izquierda) {
+    final etiqueta = Text(texto, style: TextStyle(color: frente, fontWeight: FontWeight.w700));
+    return Container(
+      alignment: izquierda ? Alignment.centerLeft : Alignment.centerRight,
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: izquierda
+            ? [Icon(icono, color: frente), const SizedBox(width: 8), etiqueta]
+            : [etiqueta, const SizedBox(width: 8), Icon(icono, color: frente)],
+      ),
+    );
+  }
+
+  // Fila de un punto. Derecha: archivar (o restaurar). Izquierda: eliminar.
+  Widget _filaGrupo(Grupo g, ColorScheme scheme, {required bool archivado}) {
+    final n = g.fotos.length;
+    final completo = n == 2;
+    return Dismissible(
+      key: ValueKey('${archivado ? 'arc' : 'act'}-${g.fotos.first.path}'),
+      dismissThresholds: const {
+        DismissDirection.startToEnd: 0.35,
+        DismissDirection.endToStart: 0.45,
+      },
+      onUpdate: (d) {
+        if (d.reached && !d.previousReached) HapticFeedback.selectionClick();
+      },
+      background: _fondoSwipe(
+        archivado ? 'Restaurar' : 'Archivar',
+        archivado ? Icons.unarchive_outlined : Icons.archive_outlined,
+        cobaltoSuave,
+        azulCobalto,
+        true,
+      ),
+      secondaryBackground:
+          _fondoSwipe('Eliminar', Icons.delete_outline, scheme.errorContainer, scheme.onErrorContainer, false),
+      onDismissed: (dir) {
+        if (dir == DismissDirection.startToEnd) {
+          archivarGrupo(g, !archivado);
+        } else {
+          eliminarGrupo(g);
+        }
+      },
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 6),
+        color: archivado ? fondoApp : (g.punto == punto ? celesteSuave : blancoPuro),
+        child: ListTile(
+          leading: Icon(
+            completo ? Icons.check_circle_outline : (g.fotos.first.inicio ? Icons.pending_actions : Icons.error_outline),
+            color: archivado ? textoSuave : (completo ? verde : (g.fotos.first.inicio ? ambar : rojoError)),
+          ),
+          title: Text(
+            '${g.punto} · $n ${n == 1 ? 'foto' : 'fotos'}',
+            style: archivado ? const TextStyle(color: textoSuave) : null,
+          ),
+          subtitle: Text(
+            g.fotos.map((r) => '${r.inicio ? 'Inicio' : 'Cierre'} ${hm(r.t)}:${two(r.t.second)}').join(' · '),
+          ),
+          trailing: archivado
+              ? IconButton(
+                  tooltip: 'Restaurar ${g.punto}',
+                  icon: const Icon(Icons.unarchive_outlined),
+                  onPressed: () => archivarGrupo(g, false),
+                )
+              : IconButton(
+                  tooltip: 'Compartir ${g.punto}',
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () => compartirGrupo(g),
+                ),
+        ),
+      ),
+    );
+  }
+
   Widget _pantallaRegistros(List<Rec> lista, ColorScheme scheme) {
+    final tema = Theme.of(context).textTheme;
+    final arch = archivadosHoy;
     return RefreshIndicator(
       onRefresh: cargar,
       child: ListView(
@@ -603,66 +731,52 @@ class _HomeState extends State<Home> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text('Registros de hoy', style: Theme.of(context).textTheme.titleMedium),
-              ),
-              Text('${lista.length}', style: Theme.of(context).textTheme.labelLarge),
+              Expanded(child: Text('Registros de hoy', style: tema.titleMedium)),
+              Text('${lista.length}', style: tema.labelLarge),
             ],
           ),
+          if (lista.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                'Desliza → para archivar, ← para eliminar.',
+                style: tema.bodySmall?.copyWith(color: textoSuave),
+              ),
+            ),
           const SizedBox(height: 8),
           if (lista.isEmpty)
             Card(
               margin: EdgeInsets.zero,
               color: scheme.surfaceContainerLow,
-              child: const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Todavía no hay fotos. Desliza hacia abajo para actualizar.'),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  arch.isEmpty
+                      ? 'Todavía no hay fotos. Desliza hacia abajo para actualizar.'
+                      : 'No hay registros activos. Los archivados están abajo.',
+                ),
               ),
             )
           else
-            for (final g in grupos(lista).reversed)
-              Dismissible(
-                key: ValueKey(g.fotos.first.path),
-                direction: DismissDirection.endToStart,
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  margin: const EdgeInsets.only(bottom: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: BoxDecoration(
-                    color: scheme.errorContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+            for (final g in grupos(lista).reversed) _filaGrupo(g, scheme, archivado: false),
+          if (arch.isNotEmpty)
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                shape: const Border(),
+                collapsedShape: const Border(),
+                tilePadding: const EdgeInsets.symmetric(horizontal: 2),
+                childrenPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.archive_outlined, color: textoSuave),
+                title: Text(
+                  'Archivados (${arch.length})',
+                  style: tema.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: textoSuave),
                 ),
-                onDismissed: (_) async {
-                  for (final r in g.fotos) {
-                    await eliminar(r);
-                  }
-                },
-                child: Card(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  color: g.punto == punto ? celesteSuave : blancoPuro,
-                  child: ListTile(
-                    leading: Icon(
-                      g.fotos.length == 2
-                          ? Icons.check_circle_outline
-                          : (g.fotos.first.inicio ? Icons.pending_actions : Icons.error_outline),
-                      color: g.fotos.length == 2
-                          ? verde
-                          : (g.fotos.first.inicio ? ambar : rojoError),
-                    ),
-                    title: Text('${g.punto} · ${g.fotos.length} ${g.fotos.length == 1 ? 'foto' : 'fotos'}'),
-                    subtitle: Text(
-                      g.fotos.map((r) => '${r.inicio ? 'Inicio' : 'Cierre'} ${hm(r.t)}:${two(r.t.second)}').join(' · '),
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Compartir ${g.punto}',
-                      icon: const Icon(Icons.share_outlined),
-                      onPressed: () => compartirGrupo(g),
-                    ),
-                  ),
-                ),
+                children: [
+                  for (final g in grupos(arch).reversed) _filaGrupo(g, scheme, archivado: true),
+                ],
               ),
+            ),
         ],
       ),
     );
@@ -682,13 +796,21 @@ class _HomeState extends State<Home> {
   Color _colorEstado(int e) => switch (e) { 1 => ambar, 2 => verde, _ => textoSuave };
   Color _fondoEstado(int e) => switch (e) { 1 => ambarSuave, 2 => verdeSuave, _ => fondoApp };
 
-  // 1) Elegir punto: 4 casillas iguales que ya muestran el estado de cada válvula.
+  // 1) Elegir punto: casillas iguales (3 por fila) con el estado de cada válvula.
   Widget _selectorPuntos() {
-    return Row(
+    const porFila = 3;
+    return Column(
       children: [
-        for (var i = 0; i < puntos.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(child: _casillaPunto(puntos[i])),
+        for (var f = 0; f < puntos.length; f += porFila) ...[
+          if (f > 0) const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = f; i < f + porFila; i++) ...[
+                if (i > f) const SizedBox(width: 8),
+                Expanded(child: i < puntos.length ? _casillaPunto(puntos[i]) : const SizedBox()),
+              ],
+            ],
+          ),
         ],
       ],
     );
