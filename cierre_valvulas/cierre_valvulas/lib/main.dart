@@ -30,7 +30,7 @@ const celesteSuave = Color(0xFFE6F1FC);
 const fondoApp = Color(0xFFF3F6FA);
 const textoSuave = Color(0xFF4A4F55);
 
-const puntos = ['N01', 'T01', 'PM01', 'M01'];
+const puntos = ['N01', 'T01', 'PM01', 'M01', 'K01', 'K02'];
 const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 List<CameraDescription> cams = [];
 
@@ -796,13 +796,21 @@ class _HomeState extends State<Home> {
   Color _colorEstado(int e) => switch (e) { 1 => ambar, 2 => verde, _ => textoSuave };
   Color _fondoEstado(int e) => switch (e) { 1 => ambarSuave, 2 => verdeSuave, _ => fondoApp };
 
-  // 1) Elegir punto: 4 casillas iguales que ya muestran el estado de cada válvula.
+  // 1) Elegir punto: casillas iguales (3 por fila) con el estado de cada válvula.
   Widget _selectorPuntos() {
-    return Row(
+    const porFila = 3;
+    return Column(
       children: [
-        for (var i = 0; i < puntos.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(child: _casillaPunto(puntos[i])),
+        for (var f = 0; f < puntos.length; f += porFila) ...[
+          if (f > 0) const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = f; i < f + porFila; i++) ...[
+                if (i > f) const SizedBox(width: 8),
+                Expanded(child: i < puntos.length ? _casillaPunto(puntos[i]) : const SizedBox()),
+              ],
+            ],
+          ),
         ],
       ],
     );
