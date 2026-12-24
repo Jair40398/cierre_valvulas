@@ -30,7 +30,7 @@ const celesteSuave = Color(0xFFE6F1FC);
 const fondoApp = Color(0xFFF3F6FA);
 const textoSuave = Color(0xFF4A4F55);
 
-const puntos = ['N01', 'T01', 'PM01', 'M01', 'K01', 'K02'];
+const puntos = ['N01', 'K01', 'K02', 'T01', 'PM01', 'M01']; // N01 = Cárcamo N01
 const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 List<CameraDescription> cams = [];
 
@@ -124,11 +124,12 @@ class Rec {
   final bool inicio;
   final DateTime t;
   bool arch; // archivado: sale del reporte y del día, pero no se pierde
-  Rec(this.punto, this.inicio, this.t, this.path, [this.arch = false]);
+  final bool vacio; // cárcamo vacío: una sola foto de evidencia
+  Rec(this.punto, this.inicio, this.t, this.path, [this.arch = false, this.vacio = false]);
   Map<String, dynamic> toJson() =>
-      {'p': punto, 'i': inicio, 't': t.toIso8601String(), 'f': path, 'a': arch};
-  factory Rec.fromJson(Map<String, dynamic> j) =>
-      Rec(j['p'], j['i'], DateTime.parse(j['t']), j['f'], j['a'] == true);
+      {'p': punto, 'i': inicio, 't': t.toIso8601String(), 'f': path, 'a': arch, 'v': vacio};
+  factory Rec.fromJson(Map<String, dynamic> j) => Rec(j['p'], j['i'], DateTime.parse(j['t']),
+      j['f'], j['a'] == true, j['v'] == true);
 }
 
 // Pega la hora (con segundos) en la esquina, como la foto original.
@@ -173,6 +174,7 @@ String reporte(List<Rec> recs) {
     final r = recs.where((x) => x.punto == p).toList()..sort((a, b) => a.t.compareTo(b.t));
     Rec? ini;
     for (final x in r) {
+      if (x.vacio) continue;
       if (x.inicio) {
         if (ini != null) avisos.add('Falta el antes o después de $p');
         ini = x;
@@ -201,6 +203,10 @@ String reporte(List<Rec> recs) {
   final out = <String>[];
   if (m.isNotEmpty) out.add(tabla('MAÑANA', m));
   if (t.isNotEmpty) out.add(tabla('TARDE', t));
+  final vacios = recs.where((x) => x.vacio && !x.arch).toList()..sort((a, b) => a.t.compareTo(b.t));
+  if (vacios.isNotEmpty) {
+    out.add(['*Cárcamo vacío*', ...vacios.map((v) => '${v.punto} | ${hm(v.t)}')].join('\n'));
+  }
   var s = out.join('\n\n');
   if (avisos.isNotEmpty) s += '${s.isEmpty ? '' : '\n\n'}${avisos.map((a) => '- $a').join('\n')}';
   return s;
@@ -438,10 +444,10 @@ class _HomeState extends State<Home> {
     await sp.setString('recs', jsonEncode(recs.map((r) => r.toJson()).toList()));
   }
 
-  Future<void> tomar(bool inicio) async {
-    final tipo = inicio ? 'INICIO' : 'FINAL';
+  Future<void> tomar(bool inicio, {bool vacio = false}) async {
+    final tipo = vacio ? 'VACIO' : (inicio ? 'INICIO' : 'FINAL');
     final r = await Navigator.push<Map>(
-        context, MaterialPageRoute(builder: (_) => CamPage(titulo: '$punto · $tipo')));
+        context, MaterialPageRoute(builder: (_) => CamPage(titulo: '$punto · ${vacio ? 'VACÍO' : tipo}')));
     if (r == null) return;
     setState(() => busy = true);
     final t = r['t'] as DateTime;
@@ -455,13 +461,59 @@ class _HomeState extends State<Home> {
     try {
       await Gal.putImage(dst, album: 'CierreValvulas');
     } catch (_) {}
-    recs.add(Rec(punto, inicio, t, dst));
+    recs.add(Rec(punto, inicio, t, dst, false, vacio));
     await guardar();
     if (mounted) {
       setState(() => busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Foto de ${inicio ? 'inicio' : 'cierre'} guardada')),
+        SnackBar(content: Text(vacio ? 'Cárcamo vacío guardado' : 'Foto de ${inicio ? 'inicio' : 'cierre'} guardada')),
       );
+    }
+  }
+
+  // Cárcamo N01 sin pendiente: elegir entre vacío (una foto) o con líquido (inicio y cierre).
+  Future<void> _iniciarCarcamo() async {
+    final op = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            const ListTile(
+              title: Text('Cárcamo N01'),
+              subtitle: Text('¿Qué encontraste en el cárcamo?'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.remove_circle_outline),
+              title: const Text('Cárcamo vacío'),
+              subtitle: const Text('Una foto como evidencia.'),
+              onTap: () => Navigator.pop(ctx, 1),
+            ),
+            ListTile(
+              leading: const Icon(Icons.water_drop_outlined),
+              title: const Text('Tiene líquido'),
+              subtitle: const Text('Foto de inicio y luego de cierre, con duración.'),
+              onTap: () => Navigator.pop(ctx, 2),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || op == null) return;
+    if (op == 1) {
+      await tomar(false, vacio: true);
+    } else {
+      await tomar(true);
+    }
+  }
+
+  void _accionPrincipal(bool cierrePendiente) {
+    if (cierrePendiente) {
+      tomar(false);
+    } else if (punto == 'N01') {
+      _iniciarCarcamo();
+    } else {
+      tomar(true);
     }
   }
 
@@ -494,7 +546,7 @@ class _HomeState extends State<Home> {
         ),
       ),
     );
-    if (inicio != null && mounted) await tomar(inicio);
+    if (inicio != null && mounted) await (inicio && punto == 'N01' ? _iniciarCarcamo() : tomar(inicio));
   }
 
   void _avisoConDeshacer(String texto, Future<void> Function() deshacer) {
@@ -588,12 +640,16 @@ class _HomeState extends State<Home> {
         ? 'Cierre pendiente'
         : ultimo == null
             ? 'Sin iniciar'
-            : 'Cerrada';
+            : ultimo.vacio
+                ? 'Vacío'
+                : 'Cerrada';
     final detalleEstado = cierrePendiente
         ? 'Inicio registrado a $horaUltimo. Toma la foto cuando la válvula quede cerrada.'
         : ultimo == null
             ? 'Registra una foto del punto $punto con fuga para comenzar.'
-            : 'Último cierre a $horaUltimo. Puedes iniciar otra revisión.';
+            : ultimo.vacio
+                ? 'Cárcamo vacío registrado a $horaUltimo. Puedes iniciar otra revisión.'
+                : 'Último cierre a $horaUltimo. Puedes iniciar otra revisión.';
 
     return Scaffold(
       appBar: AppBar(
@@ -702,7 +758,7 @@ class _HomeState extends State<Home> {
             style: archivado ? const TextStyle(color: textoSuave) : null,
           ),
           subtitle: Text(
-            g.fotos.map((r) => '${r.inicio ? 'Inicio' : 'Cierre'} ${hm(r.t)}:${two(r.t.second)}').join(' · '),
+            g.fotos.map((r) => '${r.vacio ? 'Vacío' : (r.inicio ? 'Inicio' : 'Cierre')} ${hm(r.t)}:${two(r.t.second)}').join(' · '),
           ),
           trailing: archivado
               ? IconButton(
@@ -786,15 +842,16 @@ class _HomeState extends State<Home> {
   int _estadoPunto(String p) {
     final r = hoy.where((x) => x.punto == p).toList();
     if (r.isEmpty) return 0;
+    if (r.last.vacio) return 3;
     return r.last.inicio ? 1 : 2;
   }
 
   // Sistema de espacios: 16 de margen, 12 entre bloques, radio 16 en todas las tarjetas.
   static const double _gap = 12;
 
-  String _etiquetaEstado(int e) => switch (e) { 1 => 'Pendiente', 2 => 'Cerrada', _ => 'Sin iniciar' };
-  Color _colorEstado(int e) => switch (e) { 1 => ambar, 2 => verde, _ => textoSuave };
-  Color _fondoEstado(int e) => switch (e) { 1 => ambarSuave, 2 => verdeSuave, _ => fondoApp };
+  String _etiquetaEstado(int e) => switch (e) { 1 => 'Pendiente', 2 => 'Cerrada', 3 => 'Vacío', _ => 'Sin iniciar' };
+  Color _colorEstado(int e) => switch (e) { 1 => ambar, 2 => verde, 3 => azulCeleste, _ => textoSuave };
+  Color _fondoEstado(int e) => switch (e) { 1 => ambarSuave, 2 => verdeSuave, 3 => celesteSuave, _ => fondoApp };
 
   // 1) Elegir punto: casillas iguales (3 por fila) con el estado de cada válvula.
   Widget _selectorPuntos() {
@@ -879,9 +936,14 @@ class _HomeState extends State<Home> {
   // 2) Tarjeta del punto elegido: estado + qué hacer + el botón de acción, todo junto.
   Widget _tarjetaPunto(Rec? ultimo, bool cierrePendiente, String estado, String detalle) {
     final tema = Theme.of(context).textTheme;
-    final e = cierrePendiente ? 1 : (ultimo == null ? 0 : 2);
+    final e = cierrePendiente ? 1 : (ultimo == null ? 0 : (ultimo.vacio ? 3 : 2));
     final acento = _colorEstado(e);
-    final icono = e == 1 ? Icons.pending_actions : (e == 2 ? Icons.check_circle_outline : Icons.camera_alt_outlined);
+    final icono = switch (e) {
+      1 => Icons.pending_actions,
+      2 => Icons.check_circle_outline,
+      3 => Icons.remove_circle_outline,
+      _ => Icons.camera_alt_outlined,
+    };
     final reducir = MediaQuery.of(context).disableAnimations;
     return AnimatedContainer(
       duration: _dur(250),
@@ -919,7 +981,7 @@ class _HomeState extends State<Home> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(punto, style: tema.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
+                    Text(punto == 'N01' ? 'Cárcamo N01' : punto, style: tema.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
                     Text(estado,
                         style: tema.labelLarge?.copyWith(color: acento, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
@@ -931,7 +993,7 @@ class _HomeState extends State<Home> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: busy ? null : () => tomar(!cierrePendiente),
+            onPressed: busy ? null : () => _accionPrincipal(cierrePendiente),
             icon: Icon(cierrePendiente ? Icons.check_circle_outline : Icons.water_drop_outlined),
             label: Text(
               cierrePendiente ? 'Registrar cierre' : 'Registrar inicio',
