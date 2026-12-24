@@ -30,7 +30,8 @@ const celesteSuave = Color(0xFFE6F1FC);
 const fondoApp = Color(0xFFF3F6FA);
 const textoSuave = Color(0xFF4A4F55);
 
-const puntos = ['N01', 'K01', 'K02', 'T01', 'PM01', 'M01']; // N01 = Cárcamo N01
+const puntos = ['CAR', 'N01', 'K01', 'K02', 'T01', 'PM01', 'M01']; // CAR = Cárcamo
+String nombrePunto(String p) => p == 'CAR' ? 'Cárcamo' : p;
 const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 List<CameraDescription> cams = [];
 
@@ -194,7 +195,7 @@ String reporte(List<Rec> recs) {
       final s = p[1].t.difference(p[0].t).inSeconds;
       final t0 = p[0].t;
       final base = DateTime(t0.year, t0.month, t0.day, t0.hour, t0.minute);
-      l.add('${p[0].punto} | ${hm(t0)} → ${hm(base.add(Duration(seconds: s)))} | ${dur(s)}');
+      l.add('${nombrePunto(p[0].punto)} | ${hm(t0)} → ${hm(base.add(Duration(seconds: s)))} | ${dur(s)}');
     }
     return l.join('\n');
   }
@@ -205,7 +206,7 @@ String reporte(List<Rec> recs) {
   if (t.isNotEmpty) out.add(tabla('TARDE', t));
   final vacios = recs.where((x) => x.vacio && !x.arch).toList()..sort((a, b) => a.t.compareTo(b.t));
   if (vacios.isNotEmpty) {
-    out.add(['*Cárcamo vacío*', ...vacios.map((v) => '${v.punto} | ${hm(v.t)}')].join('\n'));
+    out.add(['*Cárcamo vacío*', ...vacios.map((v) => '${hm(v.t)}')].join('\n'));
   }
   var s = out.join('\n\n');
   if (avisos.isNotEmpty) s += '${s.isEmpty ? '' : '\n\n'}${avisos.map((a) => '- $a').join('\n')}';
@@ -382,7 +383,7 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  String punto = 'N01';
+  String punto = 'CAR';
   List<Rec> recs = [];
   bool busy = false;
   int pagina = 0;
@@ -480,7 +481,7 @@ class _HomeState extends State<Home> {
         child: Wrap(
           children: [
             const ListTile(
-              title: Text('Cárcamo N01'),
+              title: Text('Cárcamo'),
               subtitle: Text('¿Qué encontraste en el cárcamo?'),
             ),
             ListTile(
@@ -510,7 +511,7 @@ class _HomeState extends State<Home> {
   void _accionPrincipal(bool cierrePendiente) {
     if (cierrePendiente) {
       tomar(false);
-    } else if (punto == 'N01') {
+    } else if (punto == 'CAR') {
       _iniciarCarcamo();
     } else {
       tomar(true);
@@ -546,7 +547,7 @@ class _HomeState extends State<Home> {
         ),
       ),
     );
-    if (inicio != null && mounted) await (inicio && punto == 'N01' ? _iniciarCarcamo() : tomar(inicio));
+    if (inicio != null && mounted) await (inicio && punto == 'CAR' ? _iniciarCarcamo() : tomar(inicio));
   }
 
   void _avisoConDeshacer(String texto, Future<void> Function() deshacer) {
@@ -610,7 +611,7 @@ class _HomeState extends State<Home> {
     final actual = punto; // fija la pestaña al tocar el botón
     final gs = grupos(lista).where((g) => g.punto == actual).toList();
     for (final g in gs) {
-      final item = EnvioItem.fotos(g.punto, g.fotos.length);
+      final item = EnvioItem.fotos(nombrePunto(g.punto), g.fotos.length);
       if (!await confirmarEnvio(context, item) || !mounted) return;
       await Share.shareXFiles(g.fotos.map((r) => XFile(r.path)).toList(), text: 'Desaguado ${g.punto}');
       if (!mounted) return;
@@ -621,7 +622,7 @@ class _HomeState extends State<Home> {
 
   // Comparte solo un punto (sus 1 o 2 fotos), sin pasar por los demas.
   Future<void> compartirGrupo(Grupo g) async {
-    final item = EnvioItem.fotos(g.punto, g.fotos.length);
+    final item = EnvioItem.fotos(nombrePunto(g.punto), g.fotos.length);
     if (!await confirmarEnvio(context, item) || !mounted) return;
     await Share.shareXFiles(g.fotos.map((r) => XFile(r.path)).toList(), text: 'Desaguado ${g.punto}');
   }
@@ -898,7 +899,7 @@ class _HomeState extends State<Home> {
             child: Column(
               children: [
                 Text(
-                  p,
+                  nombrePunto(p),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -981,7 +982,7 @@ class _HomeState extends State<Home> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(punto == 'N01' ? 'Cárcamo N01' : punto, style: tema.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
+                    Text(nombrePunto(punto), style: tema.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
                     Text(estado,
                         style: tema.labelLarge?.copyWith(color: acento, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
