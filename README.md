@@ -21,10 +21,9 @@ App para Android que usa el equipo de campo de Petramas para registrar el cierre
 
 ### Cárcamo
 
-Al tocar el botón del Cárcamo la app pregunta qué encontraste:
-
-- **Cárcamo vacío:** toma una sola foto como evidencia. Queda marcado como *Vacío* y aparece en el reporte.
-- **Tiene líquido:** toma la foto de inicio y después la de cierre, igual que los demás puntos.
+- Toca **Registrar inicio** y toma la **primera foto**.
+- Si el cárcamo **tiene líquido**, cuando termines toma la **segunda foto** con **Registrar cierre**. La app calcula la duración, igual que en los demás puntos.
+- Si el cárcamo está **vacío**, no tomes segunda foto: toca **Cárcamo vacío (sin segunda foto)**. Queda como *Vacío* y aparece en el reporte.
 
 ### Si te equivocas
 
