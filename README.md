@@ -13,15 +13,15 @@ App para Android que usa el equipo de campo de Petramas para registrar el cierre
 
 ## Cómo se usa
 
-1. Elige el punto arriba: **N01 (Cárcamo N01)**, K01, K02, T01, PM01 o M01.
+1. Elige el punto arriba: **Cárcamo**, N01, K01, K02, T01, PM01 o M01.
 2. Toca **Registrar inicio** y toma la foto con la fuga.
 3. Cuando la válvula esté cerrada, toca **Registrar cierre** y toma la foto.
 4. Repite con los demás puntos.
 5. Al terminar, usa **Copiar reporte** o **Compartir**.
 
-### Cárcamo N01
+### Cárcamo
 
-Al tocar el botón de N01 la app pregunta qué encontraste:
+Al tocar el botón del Cárcamo la app pregunta qué encontraste:
 
 - **Cárcamo vacío:** toma una sola foto como evidencia. Queda marcado como *Vacío* y aparece en el reporte.
 - **Tiene líquido:** toma la foto de inicio y después la de cierre, igual que los demás puntos.
@@ -46,7 +46,7 @@ K01 | 14:10 → 14:12 | 2' 05"
 T01 | 14:15 → 14:16 | 1' 40"
 
 *Cárcamo vacío*
-N01 | 09:30
+09:30
 ```
 
 ## Compartir por WhatsApp
@@ -78,7 +78,7 @@ cierre_valvulas/cierre_valvulas/
 Los puntos están en `lib/main.dart`, en la constante `puntos`. El orden es el que se muestra en la app:
 
 ```dart
-const puntos = ['N01', 'K01', 'K02', 'T01', 'PM01', 'M01'];
+const puntos = ['CAR', 'N01', 'K01', 'K02', 'T01', 'PM01', 'M01']; // CAR = Cárcamo
 ```
 
 Para compilar en tu PC hace falta Flutter; `flutter create --platforms=android .` genera la carpeta `android/` sin tocar `lib/`. Revisa con `git status` antes de hacer commit.
