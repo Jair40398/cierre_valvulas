@@ -472,51 +472,19 @@ class _HomeState extends State<Home> {
     }
   }
 
-  // Cárcamo N01 sin pendiente: elegir entre vacío (una foto) o con líquido (inicio y cierre).
-  Future<void> _iniciarCarcamo() async {
-    final op = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Wrap(
-          children: [
-            const ListTile(
-              title: Text('Cárcamo'),
-              subtitle: Text('¿Qué encontraste en el cárcamo?'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.remove_circle_outline),
-              title: const Text('Cárcamo vacío'),
-              subtitle: const Text('Una foto como evidencia.'),
-              onTap: () => Navigator.pop(ctx, 1),
-            ),
-            ListTile(
-              leading: const Icon(Icons.water_drop_outlined),
-              title: const Text('Tiene líquido'),
-              subtitle: const Text('Foto de inicio y luego de cierre, con duración.'),
-              onTap: () => Navigator.pop(ctx, 2),
-            ),
-          ],
-        ),
-      ),
+  // Cárcamo: una foto = vacío (se confirma con el botón); dos fotos = tenía líquido.
+  void _terminarCarcamoVacio() {
+    final u = ultimoDelPunto;
+    if (u == null || !u.inicio) return;
+    final idx = recs.indexOf(u);
+    setState(() => recs[idx] = Rec(u.punto, false, u.t, u.path, u.arch, true));
+    guardar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Cárcamo vacío registrado')),
     );
-    if (!mounted || op == null) return;
-    if (op == 1) {
-      await tomar(false, vacio: true);
-    } else {
-      await tomar(true);
-    }
   }
 
-  void _accionPrincipal(bool cierrePendiente) {
-    if (cierrePendiente) {
-      tomar(false);
-    } else if (punto == 'CAR') {
-      _iniciarCarcamo();
-    } else {
-      tomar(true);
-    }
-  }
+  void _accionPrincipal(bool cierrePendiente) => tomar(!cierrePendiente);
 
   Future<void> mostrarRegistro(bool cierrePendiente) async {
     final inicio = await showModalBottomSheet<bool>(
@@ -547,7 +515,7 @@ class _HomeState extends State<Home> {
         ),
       ),
     );
-    if (inicio != null && mounted) await (inicio && punto == 'CAR' ? _iniciarCarcamo() : tomar(inicio));
+    if (inicio != null && mounted) await tomar(inicio);
   }
 
   void _avisoConDeshacer(String texto, Future<void> Function() deshacer) {
@@ -645,7 +613,9 @@ class _HomeState extends State<Home> {
                 ? 'Vacío'
                 : 'Cerrada';
     final detalleEstado = cierrePendiente
-        ? 'Inicio registrado a $horaUltimo. Toma la foto cuando la válvula quede cerrada.'
+        ? (punto == 'CAR'
+            ? 'Primera foto a $horaUltimo. Si tiene líquido, toma la segunda al terminar; si no, toca "Cárcamo vacío".'
+            : 'Inicio registrado a $horaUltimo. Toma la foto cuando la válvula quede cerrada.')
         : ultimo == null
             ? 'Registra una foto del punto $punto con fuga para comenzar.'
             : ultimo.vacio
@@ -1001,6 +971,14 @@ class _HomeState extends State<Home> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
+          if (cierrePendiente && punto == 'CAR') ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: busy ? null : _terminarCarcamoVacio,
+              icon: const Icon(Icons.remove_circle_outline),
+              label: const Text('Cárcamo vacío (sin segunda foto)'),
+            ),
+          ],
           AnimatedSize(
             duration: _dur(200),
             alignment: Alignment.topCenter,
