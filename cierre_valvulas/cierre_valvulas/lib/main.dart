@@ -24,6 +24,9 @@ const ambarSuave = Color(0xFFFFF1D0);
 const verde = Color(0xFF1B7F3B); // cerrada: listo
 const verdeSuave = Color(0xFFDDF3E4);
 const rojoError = Color(0xFFC62828); // foto huérfana (cierre sin inicio)
+// Tonos oscuros solo para TEXTO de estado (contraste AA sobre blanco y fondos suaves)
+const ambarTexto = Color(0xFF92400E);
+const verdeTexto = Color(0xFF146B32);
 // Tonos derivados de la paleta (misma familia, solo más claros)
 const cobaltoSuave = Color(0xFFD6E7FA);
 const celesteSuave = Color(0xFFE6F1FC);
@@ -48,6 +51,7 @@ Future<void> main() async {
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       useMaterial3: true,
+      fontFamily: 'AtkinsonHyperlegible',
       colorScheme: ColorScheme.fromSeed(seedColor: azulCobalto).copyWith(
         primary: azulCobalto,
         onPrimary: blancoPuro,
@@ -69,10 +73,16 @@ Future<void> main() async {
       ),
       scaffoldBackgroundColor: fondoApp,
       appBarTheme: const AppBarTheme(
-        backgroundColor: azulCobalto,
-        foregroundColor: blancoPuro,
+        backgroundColor: blancoPuro,
+        foregroundColor: negroCarbon,
         elevation: 0,
         scrolledUnderElevation: 0,
+        shape: Border(bottom: BorderSide(color: azulCobalto, width: 3)),
+        titleTextStyle: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: negroCarbon,
+        ),
       ),
       cardTheme: CardThemeData(
         color: blancoPuro,
@@ -718,6 +728,7 @@ class _HomeState extends State<Home> {
       },
       child: Card(
         margin: const EdgeInsets.only(bottom: 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         color: archivado ? fondoApp : (g.punto == punto ? celesteSuave : blancoPuro),
         child: ListTile(
           leading: Icon(
@@ -822,11 +833,13 @@ class _HomeState extends State<Home> {
 
   String _etiquetaEstado(int e) => switch (e) { 1 => 'Pendiente', 2 => 'Cerrada', 3 => 'Vacío', _ => 'Sin iniciar' };
   Color _colorEstado(int e) => switch (e) { 1 => ambar, 2 => verde, 3 => azulCeleste, _ => textoSuave };
+  // Mismo significado que _colorEstado, pero con tonos que cumplen contraste para texto.
+  Color _colorTextoEstado(int e) => switch (e) { 1 => ambarTexto, 2 => verdeTexto, 3 => azulCobalto, _ => textoSuave };
   Color _fondoEstado(int e) => switch (e) { 1 => ambarSuave, 2 => verdeSuave, 3 => celesteSuave, _ => fondoApp };
 
   // 1) Elegir punto: casillas iguales (3 por fila) con el estado de cada válvula.
   Widget _selectorPuntos() {
-    const porFila = 3;
+    const porFila = 4;
     return Column(
       children: [
         for (var f = 0; f < puntos.length; f += porFila) ...[
@@ -890,7 +903,7 @@ class _HomeState extends State<Home> {
                       const SizedBox(width: 5),
                       AnimatedDefaultTextStyle(
                         duration: _dur(180),
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _colorTextoEstado(e)),
                         child: Text(_etiquetaEstado(e)),
                       ),
                     ],
@@ -921,8 +934,8 @@ class _HomeState extends State<Home> {
       curve: Curves.easeOut,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: blancoPuro,
-        borderRadius: BorderRadius.circular(16),
+        color: e == 0 ? blancoPuro : _fondoEstado(e),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: e == 0 ? grisPlata : acento, width: 1.6),
       ),
       child: Column(
@@ -954,7 +967,7 @@ class _HomeState extends State<Home> {
                   children: [
                     Text(nombrePunto(punto), style: tema.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
                     Text(estado,
-                        style: tema.labelLarge?.copyWith(color: acento, fontWeight: FontWeight.w700)),
+                        style: tema.labelLarge?.copyWith(color: _colorTextoEstado(e), fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
                     Text(detalle, style: tema.bodyMedium?.copyWith(color: textoSuave)),
                   ],
@@ -1106,7 +1119,7 @@ class _HomeState extends State<Home> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: blancoPuro,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: grisPlata),
       ),
       child: SingleChildScrollView(

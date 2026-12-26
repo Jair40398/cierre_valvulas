@@ -15,3 +15,9 @@ dependencies:
   shared_preferences: ^2.3.4
 flutter:
   uses-material-design: true
+  fonts:
+    - family: AtkinsonHyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf
+        - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
+          weight: 700
